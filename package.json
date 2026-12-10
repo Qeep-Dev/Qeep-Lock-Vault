@@ -1,0 +1,17 @@
+{
+  "name": "qeep",
+  "private": true,
+  "packageManager": "pnpm@9.15.9",
+  "engines": {
+    "node": ">=22.11.0"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @qeep/web dev",
+    "build": "pnpm --filter @qeep/web build",
+    "start": "pnpm --filter @qeep/web start",
+    "lint": "pnpm --filter @qeep/web lint",
+    "typecheck": "pnpm --filter @qeep/web typecheck",
+    "test:e2e": "pnpm --filter @qeep/web test:e2e",
+    "check:claims": "node scripts/check-claims.mjs"
+  }
+}

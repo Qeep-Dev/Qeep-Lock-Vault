@@ -1,2 +1,15 @@
 graphify-out/
 .claude/
+
+# Phase 1 tooling
+node_modules/
+.next/
+out/
+test-results/
+playwright-report/
+blob-report/
+.env
+.env*.local
+*.tsbuildinfo
+next-env.d.ts
+.next-prodcheck/

@@ -66,17 +66,19 @@ Principles:
 
 ## 4. Contracts
 
+Status note: this section is a draft for the P3 contract workstream. Behavior that depends on DR-14 (Spill partial failure, asset registry), DR-15 (message format), DR-16 (reserved leaves), DR-21 (effective timing of configuration changes), and DR-22 (cancel-only power over pending changes) is a proposal until decided in CLAUDE.md section 10. The frontend must not present it as final live behavior.
+
 ### 4.1 Contract boundaries
 
 - **`WotsVerifier` (internal library):** WOTS+ and Merkle proof verification. Pure, no storage.
 - **`QVault` (implementation, cloned):** assets, requests, changes, registry, leaf bitmap. Not upgradeable, no owner (DR-19).
 - **`QVaultFactory`:** deploys clones, stores the implementation, the default asset list, the beta gate, and caps. The owner (multisig) can only change the beta gate, the cap for new vaults, and the default asset list for new vaults.
 
-Dependencies: OpenZeppelin `Clones`, `SafeERC20`, `ReentrancyGuard` (versions pinned in P2).
+Dependencies: OpenZeppelin `Clones`, `SafeERC20`, `ReentrancyGuard` (versions pinned in the P3 contract workstream).
 
 ### 4.2 Constants
 
-`TREE_HEIGHT = 10`, `LEAVES = 1024`, `WOTS_W = 16`, `WOTS_LEN = 67`, `MIN_DRIP = 1 hours`, `MAX_DELAY = 7 days`, `MAX_TIMEKEEPERS = 3`, `TK_MAX_EXT = 8 hours`, `MAX_ASSETS = 16`, `RESERVED_LEAVES = 8`, `SPILL_TRANSFER_GAS = 100_000` (Assumed, measured in P2).
+`TREE_HEIGHT = 10`, `LEAVES = 1024`, `WOTS_W = 16`, `WOTS_LEN = 67`, `MIN_DRIP = 1 hours`, `MAX_DELAY = 7 days`, `MAX_TIMEKEEPERS = 3`, `TK_MAX_EXT = 8 hours`, `MAX_ASSETS = 16`, `RESERVED_LEAVES = 8`, `SPILL_TRANSFER_GAS = 100_000` (Assumed, measured in P3).
 
 ### 4.3 Interface (draft)
 
@@ -105,7 +107,7 @@ function flag(uint256 requestId, uint64 extension) external;   // Timekeeper (DR
 function execute(uint256 requestId) external;                  // anyone, after executeAfter
 
 // Views
-function currentConfig() external view returns (Config memory);  // lazily applies due changes (DR-21)
+function currentConfig() external view returns (Config memory);  // lazily applies due changes (DR-21, proposal: timing mechanism open)
 function isLeafUsed(uint32 leafIndex) external view returns (bool);
 function request(uint256 requestId) external view returns (Request memory);
 function nonce() external view returns (uint64);
@@ -158,7 +160,7 @@ Values that do not apply to an action are zero. The contract rejects the signatu
 4. Climb 10 levels using `proof` and the bits of `leafIndex`; compare with the active root.
 5. Mark the bitmap; reject when already used (AC-07). For `leafIndex ≥ LEAVES − RESERVED_LEAVES`, only `SPILL`, `CANCEL`, and `QUEUE_CHANGE(ROOT)` are accepted (DR-16).
 
-Calldata size per Q-Key action: 67×32 + 10×32 + overhead ≈ 2.5 KB. The Orbit L1 data cost is measured in P2 (AC-37).
+Calldata size per Q-Key action: 67×32 + 10×32 + overhead ≈ 2.5 KB. The Orbit L1 data cost is measured in P3 (AC-37).
 
 ### 4.7 One-time key lifecycle
 
@@ -374,7 +376,7 @@ The endpoint `POST /api/v1/relay` accepts Q-Key-signed action arguments and subm
 | Beta gate/cap | off | — | off (or test) | on (DR-46) |
 | QEEP token | — | — | — | **no token address** |
 
-Configuration variables (final names in P1/P3): `NEXT_PUBLIC_QEEP_ENV` (`dev` \| `demo` \| `testnet` \| `mainnet`), `NEXT_PUBLIC_CHAIN_ID`, `NEXT_PUBLIC_RPC_URL`, `NEXT_PUBLIC_EXPLORER_URL`, `NEXT_PUBLIC_FACTORY_ADDRESS`, `NEXT_PUBLIC_SITE_URL`, `DATABASE_URL`, `INDEXER_START_BLOCK`, `SUBSCRIPTION_ENCRYPTION_KEY`, `TELEGRAM_BOT_TOKEN`. Secret values live only in a secret manager or in uncommitted local files.
+Configuration variables (P1 implements the frontend subset; the rest are named in P2/P3): `NEXT_PUBLIC_QEEP_ENV` (`dev` \| `demo` \| `testnet` \| `mainnet`), `NEXT_PUBLIC_CHAIN_ID`, `NEXT_PUBLIC_RPC_URL`, `NEXT_PUBLIC_EXPLORER_URL`, `NEXT_PUBLIC_FACTORY_ADDRESS`, `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_ALLOW_INDEXING` (indexing is enabled only when this is `true` and `NEXT_PUBLIC_SITE_URL` is set), `DATABASE_URL`, `INDEXER_START_BLOCK`, `SUBSCRIPTION_ENCRYPTION_KEY`, `TELEGRAM_BOT_TOKEN`. Secret values live only in a secret manager or in uncommitted local files.
 
 ## 13. SEO, indexing, caching, and security headers
 
@@ -407,7 +409,7 @@ Configuration variables (final names in P1/P3): `NEXT_PUBLIC_QEEP_ENV` (`dev` \|
 | Gas | `forge snapshot` + script to the README | Actions in AC-37 | EV-37 |
 | Coverage | `forge coverage --report summary` | > 95% line/statement/branch/function in `contracts/src` | EV-38 |
 | SDK | Vitest | keys, wots, message, storage, journal, sync | EV-05, EV-09, EV-11 |
-| Indexer/worker | Vitest + anvil + test PostgreSQL | Reorgs, restarts, dedup, outbox, rules | EV-19, EV-36 |
+| Indexer/worker | Vitest + recorded event fixtures + test PostgreSQL (P2); anvil (P3) | Reorgs, restarts, dedup, outbox, rules | EV-19, EV-36 |
 | E2E | Playwright (anvil in CI; testnet for smoke tests) | Flows UF-01..UF-20, XS-01..XS-07 | EV-09..EV-11, EV-14, EV-25..EV-31, EV-35, EV-44 |
 | Visual | Playwright screenshots vs prototype references | Landing, demo | EV-27 |
 | Accessibility | axe-core in Playwright | All routes | EV-29 |
@@ -435,8 +437,8 @@ Configuration variables (final names in P1/P3): `NEXT_PUBLIC_QEEP_ENV` (`dev` \|
 
 ## 15. Deployment, audit, and release
 
-### 15.1 Testnet (P2)
-1. Confirm the chain parameters (DR-40) and the deployer keystore (DR-42).
+### 15.1 Testnet (P3)
+1. Confirm the public chain parameters (DR-40), the provider access (DR-51), and the deployer keystore (DR-42).
 2. `forge script script/Deploy.s.sol --rpc-url testnet --account qeep-testnet-deployer --broadcast --verify` (the keystore account name belongs to Head Dev).
 3. Write `deployments/46630.json` (addresses, deployment block, commit, parameters).
 4. Smoke test: create a vault, deposit, request, cancel, flag, execute, Spill on testnet.
@@ -483,8 +485,8 @@ Vendor and budget from DR-45. Scope: `contracts/src`, `packages/sdk` (crypto and
 ├─ QEEP — Developer Brief.md, qeep-v2x1.html          (sources, never modified)
 ├─ pnpm-workspace.yaml, package.json                  (P1)
 ├─ apps/web/                                          (P1, P3)
-├─ packages/sdk/                                      (P2, P3)
-├─ contracts/  (foundry.toml, src/, test/, script/)   (P2)
-├─ services/db/, services/indexer/, services/timekeeper/ (P3)
-└─ deployments/                                       (P2, P4)
+├─ packages/sdk/                                      (P3)
+├─ contracts/  (foundry.toml, src/, test/, script/)   (P3; may start early, DR-10)
+├─ services/db/, services/indexer/, services/timekeeper/ (P2, P3)
+└─ deployments/                                       (P3, P4)
 ```

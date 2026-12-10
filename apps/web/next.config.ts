@@ -1,0 +1,35 @@
+import type { NextConfig } from 'next';
+
+const noindex = [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }];
+const indexable = process.env.NEXT_PUBLIC_ALLOW_INDEXING === 'true' && /^https:\/\//.test(process.env.NEXT_PUBLIC_SITE_URL || '');
+
+const nextConfig: NextConfig = {
+  // A second output directory lets the indexable production configuration be built and checked side by side.
+  distDir: process.env.NEXT_DIST_DIR || '.next',
+  reactStrictMode: true,
+  poweredByHeader: false,
+  async headers() {
+    return [
+      // The demo vault, the app, and the offline page are never indexed (AC-33).
+      { source: '/demo/:path*', headers: noindex },
+      { source: '/demo', headers: noindex },
+      { source: '/app/:path*', headers: noindex },
+      { source: '/app', headers: noindex },
+      { source: '/offline', headers: noindex },
+      // Non-production deployments are not indexed at all.
+      ...(indexable ? [] : [{ source: '/:path*', headers: noindex }]),
+      { source: '/sw.js', headers: [{ key: 'Cache-Control', value: 'no-cache' }, { key: 'Service-Worker-Allowed', value: '/' }] },
+      {
+        source: '/:path*',
+        headers: [
+          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=()' },
+          { key: 'X-Frame-Options', value: 'DENY' },
+        ],
+      },
+    ];
+  },
+};
+
+export default nextConfig;

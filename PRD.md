@@ -131,7 +131,7 @@ Format: `REQ-<AREA>-nn` with one or more `AC-nn`. Every AC must be testable; its
 **REQ-CAN-01 — Cancel with the Q-Key.**
 - **AC-15:** While `block.timestamp < executeAfter`, cancelling with a Q-Key signature closes the request as `cancelled` and the funds stay in the vault. Cancelling at or after `executeAfter` reverts (DR-62). *(Brief criterion #3, part 2)*
 
-**REQ-CAN-02 — Cancel-only address.**
+**REQ-CAN-02 — Cancel-only address.** *Cancelling pending configuration changes is pending protocol decision (DR-22); only cancelling withdrawal requests is settled.*
 - **AC-16:** The cancel-only address can cancel `pending` requests and pending changes. It cannot request, execute (except as Anyone), flag, Spill, or change configuration. Any other address calling the cancel-by-address functions always reverts.
 
 ### 7.5 Timekeeper (TK)
@@ -152,7 +152,7 @@ Format: `REQ-<AREA>-nn` with one or more `AC-nn`. Every AC must be testable; its
 
 ### 7.7 Spill (SPL)
 
-**REQ-SPL-01 — Spill all registered assets.**
+**REQ-SPL-01 — Spill all registered assets.** *Partial-failure behavior (per-asset failure event vs whole-Spill revert) is pending protocol decision (DR-14).*
 - **AC-21:** After Spill, the full balance of every asset in the vault registry has moved to the Backup address, or a per-asset event records its failure; one failing token does not block the others. All `pending` and `ready` requests are closed. *(Brief criterion #5)*
 
 **REQ-SPL-02 — Fixed Spill destination.**
@@ -160,12 +160,12 @@ Format: `REQ-<AREA>-nn` with one or more `AC-nn`. Every AC must be testable; its
 
 ### 7.8 Sensitive changes (CHG)
 
-**REQ-CHG-01 — Maximum delay.**
+**REQ-CHG-01 — Maximum delay.** *The effective timing mechanism (lazy application vs an explicit apply transaction) and cancellation by the cancel-only address are pending protocol decision (DR-21, DR-22).*
 - **AC-23:** Changes to the Backup address, root, Timekeepers, cancel-only address, and asset removals take effect exactly at `effectiveAt = queuedAt + 7 days`, never earlier. At most one pending change per kind. A pending change can be cancelled with the Q-Key or the cancel-only address before it takes effect (DR-21, DR-22).
 
 ### 7.9 Asset registry (AST)
 
-**REQ-AST-01 — Spill asset list.**
+**REQ-AST-01 — Spill asset list.** *Registry shape and limits are a proposal (DR-14).*
 - **AC-24:** A new vault inherits the factory's default asset list. The owner can add assets with the Q-Key (effective immediately) up to 16 assets. Removing an asset goes through the maximum delay. Spill only iterates assets in the list (DR-14).
 
 ### 7.10 Network and transactions (NET)
@@ -206,7 +206,7 @@ Format: `REQ-<AREA>-nn` with one or more `AC-nn`. Every AC must be testable; its
 ### 7.13 PWA (PWA)
 
 **REQ-PWA-01 — PWA-ready and safe offline.**
-- **AC-35:** The manifest is valid and the app is installable. Offline, the shell shows an "Offline" status, all signing actions are disabled, and data is marked stale. The service worker never caches vault API responses, signing data, or key material.
+- **AC-35:** The manifest is valid and the app is installable. *(P1 closes the manifest and offline-shell part; the vault-data part closes in P3.)* Offline, the shell shows an "Offline" status, all signing actions are disabled, and data is marked stale. The service worker never caches vault API responses, signing data, or key material.
 
 ### 7.14 Operations and release (OPS)
 
@@ -244,55 +244,55 @@ Format: `REQ-<AREA>-nn` with one or more `AC-nn`. Every AC must be testable; its
 
 ## 8. Traceability matrix
 
-Components refer to ARCHITECTURE.md section 2. Methods: U = unit test, F = fuzz, I = invariant, K = fork test, E = Playwright E2E, V = visual regression, A = accessibility audit, L = Lighthouse, M = manual review, S = script/inspection.
+Components refer to ARCHITECTURE.md section 2. Phases follow the map in CLAUDE.md section 6 (P1 frontend, P2 backend and database, P3 integration, contracts and SDK, testnet, Mainnet Pre-Token preparation, P4 internal audit and release closeout). Methods: U = unit test, F = fuzz, I = invariant, K = fork test, E = Playwright E2E, V = visual regression, A = accessibility audit, L = Lighthouse, M = manual review, S = script/inspection.
 
 | AC | REQ | Flow | Component | Phase | Method | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
-| AC-01 | REQ-VLT-01 | UF-04 | QVaultFactory, QVault | P2 | U | EV-01 |
-| AC-02 | REQ-VLT-01 | UF-04 | QVaultFactory | P2 | U, F | EV-02 |
-| AC-03 | REQ-VLT-02 | UF-07 | QVault | P2 | U | EV-03 |
-| AC-04 | REQ-VLT-03 | UF-08 | QVault | P2 | U, F, I | EV-04 |
-| AC-05 | REQ-QK-01 | UF-04 | SDK keys, WotsVerifier | P2 | U (vector) | EV-05 |
-| AC-06 | REQ-QK-02 | UF-08 | WotsVerifier | P2 | U, F | EV-06 |
-| AC-07 | REQ-QK-03 | UF-08, UF-10, UF-17 | QVault | P2 | U, F, I | EV-07 |
-| AC-08 | REQ-QK-04 | UF-08 | QVault, SDK message | P2 | U, F | EV-08 |
+| AC-01 | REQ-VLT-01 | UF-04 | QVaultFactory, QVault | P3 | U | EV-01 |
+| AC-02 | REQ-VLT-01 | UF-04 | QVaultFactory | P3 | U, F | EV-02 |
+| AC-03 | REQ-VLT-02 | UF-07 | QVault | P3 | U | EV-03 |
+| AC-04 | REQ-VLT-03 | UF-08 | QVault | P3 | U, F, I | EV-04 |
+| AC-05 | REQ-QK-01 | UF-04 | SDK keys, WotsVerifier | P3 | U (vector) | EV-05 |
+| AC-06 | REQ-QK-02 | UF-08 | WotsVerifier | P3 | U, F | EV-06 |
+| AC-07 | REQ-QK-03 | UF-08, UF-10, UF-17 | QVault | P3 | U, F, I | EV-07 |
+| AC-08 | REQ-QK-04 | UF-08 | QVault, SDK message | P3 | U, F | EV-08 |
 | AC-09 | REQ-QK-05 | UF-04, UF-06 | SDK storage, SetupWizard, RestoreView | P3 | U, E | EV-09 |
-| AC-10 | REQ-QK-06 | UF-16 | QVault, SecurityView | P2/P3 | U, E | EV-10 |
+| AC-10 | REQ-QK-06 | UF-16 | QVault, SecurityView | P3 | U, E | EV-10 |
 | AC-11 | REQ-QK-07 | UF-08, XS-02 | SDK journal | P3 | U, E | EV-11 |
-| AC-12 | REQ-DRP-01 | UF-08 | QVault | P2 | U, F | EV-12 |
-| AC-13 | REQ-DRP-02 | UF-13 | QVault | P2 | U | EV-13 |
+| AC-12 | REQ-DRP-01 | UF-08 | QVault | P3 | U, F | EV-12 |
+| AC-13 | REQ-DRP-02 | UF-13 | QVault | P3 | U | EV-13 |
 | AC-14 | REQ-DRP-03 | UF-09 | RequestCard, chain reads | P3 | E | EV-14 |
-| AC-15 | REQ-CAN-01 | UF-10 | QVault | P2 | U | EV-15 |
-| AC-16 | REQ-CAN-02 | UF-11 | QVault | P2 | U, I | EV-16 |
-| AC-17 | REQ-TK-01 | UF-12 | QVault | P2 | U, F, I | EV-17 |
-| AC-18 | REQ-TK-02 | UF-14 | QVault | P2 | U | EV-18 |
-| AC-19 | REQ-TK-03 | UF-18, UF-19 | Timekeeper worker, notifier | P3 | U, E | EV-19 |
-| AC-20 | REQ-EXE-01 | UF-13 | QVault | P2 | U, F, I | EV-20 |
-| AC-21 | REQ-SPL-01 | UF-17 | QVault | P2 | U, I | EV-21 |
-| AC-22 | REQ-SPL-02 | UF-17, UF-14 | QVault | P2 | U | EV-22 |
-| AC-23 | REQ-CHG-01 | UF-14, UF-15 | QVault | P2 | U, F | EV-23 |
-| AC-24 | REQ-AST-01 | UF-20 | QVault, QVaultFactory | P2 | U | EV-24 |
+| AC-15 | REQ-CAN-01 | UF-10 | QVault | P3 | U | EV-15 |
+| AC-16 | REQ-CAN-02 | UF-11 | QVault | P3 | U, I | EV-16 |
+| AC-17 | REQ-TK-01 | UF-12 | QVault | P3 | U, F, I | EV-17 |
+| AC-18 | REQ-TK-02 | UF-14 | QVault | P3 | U | EV-18 |
+| AC-19 | REQ-TK-03 | UF-18, UF-19 | Timekeeper worker, notifier | P2 (worker, local transport), P3 (testnet) | U, E | EV-19 |
+| AC-20 | REQ-EXE-01 | UF-13 | QVault | P3 | U, F, I | EV-20 |
+| AC-21 | REQ-SPL-01 | UF-17 | QVault | P3 | U, I | EV-21 |
+| AC-22 | REQ-SPL-02 | UF-17, UF-14 | QVault | P3 | U | EV-22 |
+| AC-23 | REQ-CHG-01 | UF-14, UF-15 | QVault | P3 | U, F | EV-23 |
+| AC-24 | REQ-AST-01 | UF-20 | QVault, QVaultFactory | P3 | U | EV-24 |
 | AC-25 | REQ-NET-01 | XS-01, XS-07 | NetworkGuard | P3 | E | EV-25 |
 | AC-26 | REQ-NET-02 | XS-02, XS-04 | TxStatus, AuthDialog | P3 | E | EV-26 |
 | AC-27 | REQ-FE-01 | UF-01, UF-02 | Landing, Demo | P1 | V, E | EV-27 |
 | AC-28 | REQ-FE-02 | UF-02, UF-03 | EnvBanner, copy config | P1/P3/P4 | E, M | EV-28 |
 | AC-29 | REQ-FE-03 | all | all UI | P1, repeated every phase | A, E | EV-29 |
 | AC-30 | REQ-FE-04 | UF-11, UF-12, UF-13 | RoleActions | P3 | E | EV-30 |
-| AC-31 | REQ-FE-05 | XS-03 | SyncBanner, API status | P3 | E | EV-31 |
+| AC-31 | REQ-FE-05 | XS-03 | SyncBanner, API status | P2 (API status), P3 (UI) | E | EV-31 |
 | AC-32 | REQ-SEO-01 | UF-01 | Landing metadata | P1 | S, L | EV-32 |
 | AC-33 | REQ-SEO-01 | — | robots, sitemap, layout | P1 | S | EV-33 |
 | AC-34 | REQ-SEO-01 | UF-01 | Landing SSR | P1 | S, L | EV-34 |
 | AC-35 | REQ-PWA-01 | XS-06 | manifest, service worker | P1/P3 | E, L | EV-35 |
-| AC-36 | REQ-OPS-01 | XS-03 | Indexer | P3 | U, E | EV-36 |
-| AC-37 | REQ-OPS-02 | — | contracts | P2 | S | EV-37 |
-| AC-38 | REQ-OPS-03 | — | contracts | P2 | S, I | EV-38 |
-| AC-39 | REQ-OPS-04 | UF-07, UF-13, UF-17 | contracts | P2 (mock), P4 | K | EV-39 |
-| AC-40 | REQ-OPS-05 | UF-04, UF-07 | QVaultFactory, QVault, indexer | P2/P4 | U, E | EV-40 |
+| AC-36 | REQ-OPS-01 | XS-03 | Indexer | P2 (fixtures), P3 (anvil) | U, E | EV-36 |
+| AC-37 | REQ-OPS-02 | — | contracts | P3 | S | EV-37 |
+| AC-38 | REQ-OPS-03 | — | contracts | P3 | S, I | EV-38 |
+| AC-39 | REQ-OPS-04 | UF-07, UF-13, UF-17 | contracts | P3 (mock), P4 | K | EV-39 |
+| AC-40 | REQ-OPS-05 | UF-04, UF-07 | QVaultFactory, QVault, indexer | P3/P4 | U, E | EV-40 |
 | AC-41 | REQ-OPS-06 | — | release process | P4 | M | EV-41 |
-| AC-42 | REQ-OPS-07 | — | deployment scripts | P2/P4 | S, K | EV-42 |
+| AC-42 | REQ-OPS-07 | — | deployment scripts | P3/P4 | S, K | EV-42 |
 | AC-43 | REQ-SEC-01 | UF-01 | copy | P1, repeated every phase | S, M | EV-43 |
 | AC-44 | REQ-SEC-02 | UF-04, UF-08 | SDK, API, logging | P3 | E, S, M | EV-44 |
-| AC-45 | REQ-SEC-03 | UF-19 | notifier, DB | P3 | U, M | EV-45 |
+| AC-45 | REQ-SEC-03 | UF-19 | notifier, DB | P2 | U, M | EV-45 |
 | AC-46 | REQ-SEO-02 | UF-01 | `/how-it-works` | P1 skeleton, P3 final | S, L, M | EV-46 |
 
 ## 9. Evidence catalog
@@ -339,7 +339,7 @@ Evidence is stored in the repository unless stated otherwise. The paths below ar
 | EV-36 | Indexer reorg tests on anvil + restart tests |
 | EV-37 | `.gas-snapshot` + table in the README |
 | EV-38 | `forge coverage` report + invariant output |
-| EV-39 | Mainnet fork test output (P2: mock) |
+| EV-39 | Mainnet fork test output (P3: mock) |
 | EV-40 | Beta gate and cap tests + E2E for deposits above the cap + indexer alert tests |
 | EV-41 | External audit report + re-review notes + sign-off |
 | EV-42 | `deployments/<chainId>.json`, explorer verification logs, fork rehearsal logs |

@@ -1,0 +1,51 @@
+/*
+ * Route glue for the Next.js port (not part of the prototype).
+ * Before the runtime starts, a request for /demo/<view> shows the app shell instead of the landing,
+ * so there is no flash of the landing or its loader. The runtime then owns the `hidden` attributes.
+ */
+html[data-route="app"] #boot,
+html[data-route="app"] #site{display:none!important}
+html[data-route="app"] #app[hidden]{display:grid!important}
+@media (max-width:860px){html[data-route="app"] #app[hidden]{display:block!important}}
+
+/* Pages outside the landing and demo vault (/app, /how-it-works, /offline) */
+.page{min-height:100vh;min-height:100dvh;background:var(--ivory)}
+.page__top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px clamp(20px,3.4vw,44px);border-bottom:1px solid var(--line)}
+.page__main{max-width:1020px;margin:0 auto;padding:clamp(28px,5vw,56px) clamp(20px,3.4vw,44px) 72px}
+.page__main h1{font:700 clamp(1.9rem,3vw,2.4rem)/1.05 var(--display);letter-spacing:-.025em;margin:0 0 10px}
+.page__main h2{font:700 1.375rem/1.2 var(--display);letter-spacing:-.015em;margin:36px 0 10px}
+.page__lede{color:var(--ink-2);max-width:62ch;margin:0 0 24px}
+.page__grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));margin-top:16px}
+.page__steps{margin:0;padding:0;list-style:none;display:grid;gap:12px;counter-reset:s}
+.page__steps li{counter-increment:s;background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:18px 20px 18px 64px;position:relative}
+.page__steps li::before{content:counter(s);position:absolute;left:20px;top:18px;width:30px;height:30px;border-radius:50%;background:var(--amber);color:var(--navy);font:700 .95rem/30px var(--display);text-align:center}
+.page__steps b{display:block;font:700 1.0625rem/1.3 var(--display)}
+.page__steps p{margin:4px 0 0;color:var(--ink-2)}
+.page .matrix-wrap{overflow-x:auto}
+.page__foot{border-top:1px solid var(--line);padding:24px clamp(20px,3.4vw,44px);color:var(--ink-3);font-size:.875rem}
+.mock{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:20px;border:1px dashed var(--ink-3);color:var(--ink-2);font-size:.8125rem;font-weight:600;background:var(--paper)}
+.state-card{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:20px 22px}
+.state-card h2{font:700 1.0625rem/1.25 var(--display);margin:10px 0 6px}
+.state-card p{margin:0 0 10px;color:var(--ink-2)}
+.banner--warn{background:var(--red-soft)}
+.banner--info{background:var(--ivory-2)}
+.netchip{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:20px;border:1px solid var(--line-2);background:var(--paper);font-size:.875rem;font-weight:600}
+.netchip i{width:8px;height:8px;border-radius:50%;background:var(--ink-3)}
+.netchip--bad{border-color:var(--red);color:var(--red)}
+.netchip--bad i{background:var(--red)}
+.netchip--pending i{background:var(--amber-d)}
+.txsteps{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}
+.txsteps li{display:flex;align-items:center;gap:10px;color:var(--ink-3)}
+.txsteps li.is-done{color:var(--navy)}
+.txsteps li.is-now{color:var(--navy);font-weight:600}
+.txsteps li i{width:12px;height:12px;border-radius:50%;border:2px solid currentColor}
+.txsteps li.is-done i{background:var(--navy)}
+.txsteps li.is-now i{background:var(--amber);border-color:var(--amber-d)}
+.offline-pill{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:70;background:var(--navy);color:var(--ivory);padding:10px 16px;border-radius:20px;font-weight:600;font-size:.875rem;box-shadow:0 16px 36px -18px rgba(8,14,26,.6)}
+.htable{width:100%;border-collapse:collapse;background:var(--paper);border:1px solid var(--line);border-radius:18px;overflow:hidden;font-size:.9375rem}
+.htable th,.htable td{padding:12px 14px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.htable thead th{font-weight:700;color:var(--ink-2);font-size:.8125rem}
+.htable tbody th b{display:block}
+.htable tbody th span{display:block;color:var(--ink-3);font-weight:400;font-size:.8125rem}
+.page__main ul{padding-left:1.2em}
+.page__main li{margin:6px 0}

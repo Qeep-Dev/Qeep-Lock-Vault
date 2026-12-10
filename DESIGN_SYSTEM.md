@@ -260,6 +260,8 @@ The headline, lede, CTAs, hero facts, all section text, the roles table, the FAQ
 
 ## 13. P1 parity checklist
 
+Status at the Phase 1 handoff (December 10, 2026): automated parity (`apps/web/e2e/parity.spec.ts`, reduced motion, SVG mascot, fixed clock) measured 0.00% pixel difference for the landing and the five demo views at all four widths; 3D and full-motion spot checks (portal, Drip dial, safeguards at 1440 px) measured at most 0.05%. Intentional difference: the amber band text is now `sr-only` text (section 12.1 fix note). The agreed visual threshold for AC-27 is still to be set by the Product Owner.
+
 - [ ] Color, font, radius, and shadow tokens match section 2.
 - [ ] Every landing section and anchor exists with identical copy.
 - [ ] Loader, portal, island, words, safeguards, walkthrough, band, outro behave the same on desktop.
