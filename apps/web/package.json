@@ -1,0 +1,38 @@
+{
+  "name": "@qeep/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev --port 3000",
+    "build": "next build",
+    "start": "next start --port 3000",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "5.3.1",
+    "@fontsource-variable/dm-sans": "5.3.1",
+    "@fontsource/bricolage-grotesque": "5.3.1",
+    "@fontsource/dm-sans": "5.3.1",
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "three": "0.164.1"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.65.2",
+    "@types/node": "^22",
+    "@types/pngjs": "^6",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@types/three": "0.164.1",
+    "eslint": "^9",
+    "eslint-config-next": "16.5.1",
+    "pixelmatch": "8.0.0",
+    "pngjs": "7.0.0",
+    "typescript": "~6.0"
+  }
+}

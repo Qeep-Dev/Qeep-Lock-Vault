@@ -2,7 +2,7 @@
 
 QEEP user flows, using the UI of the approved prototype (`qeep-v2x1.html`) as the baseline. Every flow has an ID `UF-xx`; cross-flow states have an ID `XS-xx`. Requirements and acceptance criteria are in PRD.md; decisions are in CLAUDE.md.
 
-UI copy in this document is quoted verbatim. Proposed new copy is marked **(new)** and needs Product Owner approval before P3.
+UI copy in this document is quoted verbatim. Proposed new copy is marked **(new)** and needs Product Owner approval before P3 (FE/BE integration and testnet, CLAUDE.md section 6).
 
 ---
 
@@ -25,7 +25,10 @@ Initial demo vault ("Preloaded demo vault"): balances 2.40 ETH, 1,200.00 EXM, 8.
 | `/demo/withdrawals` | Demo vault: Withdrawals | noindex | P1 |
 | `/demo/security` | Demo vault: Security | noindex | P1 |
 | `/demo/setup` | Demo vault: Create demo vault | noindex | P1 |
-| `/app` | Launch App: connect, choose/create/restore a vault | noindex | P1 placeholder, P3 |
+| `/demo` | Redirects to `/demo/overview` | noindex | P1 |
+| `/app` | Launch App entry. P1: accurate integration status, disabled live options, obvious path to `/demo/overview`. P3: connect, choose/create/restore a vault | noindex | P1 entry, P3 live |
+| `/app/states` | Gallery of live UI states (wrong network, stale data, offline, RPC error, pending confirmation, Q-Key locked/missing, role actions, backup and restore forms), every state labelled as a mock | noindex; not built for Mainnet | P1 |
+| `/offline` | Offline fallback page served by the service worker | noindex | P1 |
 | `/app/setup` | Real vault setup | noindex | P3 |
 | `/app/restore` | Restore from a Q-Key backup | noindex | P3 |
 | `/app/v/[chainId]/[vault]/overview` | Live vault Overview | noindex | P3 |
@@ -33,7 +36,7 @@ Initial demo vault ("Preloaded demo vault"): balances 2.40 ETH, 1,200.00 EXM, 8.
 | `/app/v/[chainId]/[vault]/withdrawals` | Withdrawals | noindex | P3 |
 | `/app/v/[chainId]/[vault]/withdrawals/[requestId]` | Request detail, the notification deep link target | noindex | P3 |
 | `/app/v/[chainId]/[vault]/security` | Security | noindex | P3 |
-| `/api/v1/*` | Read API | — | P3 |
+| `/api/v1/*` | Read API | — | P2 (fixtures), P3 (live chain) |
 
 ### 2.2 Mapping from the prototype
 

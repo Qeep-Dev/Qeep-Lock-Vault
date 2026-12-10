@@ -2,7 +2,7 @@
 
 This document is the entry point for every QEEP work session. It covers context recovery, the document index, the source hierarchy, Git rules, phase sequencing, the handoff format, the source conflict register, and the **authoritative decision register**. Other documents reference IDs defined here and must not introduce new decisions without recording them in this register.
 
-Document status: created in Phase 0 (December 10, 2026), branch `phase-0-docs`.
+Document status: created in Phase 0 (December 10, 2026), branch `phase-0-docs`. Phase map realigned at the start of Phase 1 (December 10, 2026), branch `phase-1-frontend`.
 
 ---
 
@@ -26,7 +26,7 @@ git status --short
 git branch --show-current
 git log --oneline -5
 node --version && pnpm --version
-forge --version || echo "foundry missing"
+forge --version || echo "foundry missing (only needed for the P3 contract workstream)"
 ```
 
 ## 2. Document index
@@ -45,6 +45,8 @@ Sources (must not be modified):
 | --- | --- | --- |
 | `QEEP — Developer Brief.md` | `8a95459a75a1055de7fb8a236ed43b733af5fe991b5a61b8b4f468ec77b2386a` | Product rules, security, acceptance, milestones |
 | `qeep-v2x1.html` | `f56693925f8bda5d59d606cc92a544eed8fdc1e10b9de0318657fc5fcad7c9f7` | Approved visual design and prototype UX |
+
+The brief is written in Indonesian. These documents cite it by an English rendering of the heading or label, the section position (the Nth `##` heading: 1 name and narrative, 2 problem/users/USP, 3 MVP scope, 4 technical architecture, 5 security and honest claims, 6 deliverables and milestones), and the line number in the file with the hash above.
 
 ## 3. Source hierarchy
 
@@ -78,43 +80,45 @@ Engineering phases are numbered P0–P4. Brief milestones are numbered M1–M3. 
 | Phase | Name | Brief milestone | Summary |
 | --- | --- | --- | --- |
 | P0 | Documentation Foundation | — | These five documents and the handoff |
-| P1 | Frontend Foundation & Demo Parity | — (prerequisite for M2) | Monorepo, Next.js, port of the approved UI, `/demo/*`, SEO, baseline PWA |
-| P2 | Protocol Core | **M1** | Contracts, WOTS+ verifier, SDK crypto, tests, gas, testnet deployment on 46630 |
-| P3 | Testnet Integration | **M2** | Live app on testnet, local Q-Key, indexer, API, Timekeeper bot, demo video |
-| P4 | Hardening & Release | **M3** | Internal and external audit, Stock Token fork tests, rehearsal, mainnet beta on 4663 with a cap |
+| P1 | Frontend Implementation | — (prerequisite for M2) | Monorepo, Next.js, port of the approved UI, `/demo/*`, `/app` entry with honest status, live UI states as labelled mocks, SEO, baseline PWA |
+| P2 | Backend and Database | — (prerequisite for M2) | PostgreSQL schema and migrations, `/api/v1` read API, event indexer, reconciliation, Timekeeper and notification workers, all on fixtures or a local environment |
+| P3 | FE/BE Integration, Contracts and SDK, Testnet Deployment, Mainnet Pre-Token Preparation | **M1**, **M2** | Contracts, WOTS+ verifier, SDK, tests and gas; testnet deployment on 46630; live app wired to wallet, chain, SDK, and backend; demo video; mainnet configuration without a token address |
+| P4 | Internal Audit and Release Closeout | **M3** | Internal audit, external audit, Stock Token fork tests, rehearsal, release conditions, then mainnet beta on 4663 with a cap |
 
 ### P0 — Documentation Foundation
 - **Entry:** the brief and HTML are in the repository root (met).
-- **Exit:** five documents in the root; conflicts and decisions recorded; every `AC-xx` has a check and an `EV-xx`; source hashes unchanged; handoff delivered.
+- **Exit:** five documents in the root; conflicts and decisions recorded; every `AC-xx` has a check and an `EV-xx`; source hashes unchanged; handoff delivered. *(Met; accepted as the working baseline on December 10, 2026.)*
 
-### P1 — Frontend Foundation & Demo Parity
-- **Entry:** the user gives the instruction to start (DR-50). DR-10 and DR-11 are decided or their assumptions accepted. Node 22 and pnpm 9 available (verified in P0).
-- **Scope:** pnpm workspace per DR-02; `apps/web` Next.js (App Router) with TypeScript; port of the landing page and demo vault from the HTML into components; path routes (`/`, `/how-it-works` skeleton, `/demo/*`, `/app` placeholder); design tokens; self-hosted fonts and Three.js (DR-03); metadata, `robots.txt`, `sitemap.xml`, OG image; PWA manifest; environment badge framework; Playwright tests for demo flows; axe; Lighthouse.
-- **Out of scope:** wallet, chain, SDK, DB, contracts.
-- **Exit:** AC-27, AC-28 (Demo part), AC-29, AC-32, AC-33, AC-34, AC-35 (manifest and offline shell part), AC-43 pass with evidence; the parity checklist in DESIGN_SYSTEM.md section 13 is green; the production build succeeds.
+### P1 — Frontend Implementation
+- **Entry:** DR-50 (met by the user's instruction of December 10, 2026). DR-11 accepted as a reversible routing decision for P1. Node 22 and pnpm 9 available. No dependency on DR-10, DR-40, DR-51, or any protocol decision.
+- **Scope:** pnpm workspace per DR-02; `apps/web` Next.js (App Router) with TypeScript; port of the landing page and demo vault from the HTML into components; path routes (`/`, `/how-it-works` skeleton, `/demo/*`, `/app` entry); design tokens; self-hosted fonts and Three.js (DR-03); demo fixtures and demo state transitions kept separate from future live adapters; live UI states (open an existing vault, Q-Key backup and restore, wrong network, pending confirmation, stale data, offline, role-specific actions) built as clearly labelled mocks; metadata, canonical configuration, `robots.txt`, `sitemap.xml`, OG/X image; PWA manifest and offline shell; environment configuration; Playwright tests for demo flows; axe; Lighthouse where available.
+- **Out of scope:** wallet connection, chain reads or writes, real signing, real Q-Key generation, storage, or recovery, SDK, DB, API, contracts.
+- **Exit:** AC-27, AC-28 (Demo part), AC-29, AC-32, AC-33, AC-34, AC-35 (manifest and offline shell part), AC-43, and AC-46 (skeleton part) pass with evidence; the parity checklist in DESIGN_SYSTEM.md section 13 is green or every difference is recorded with its impact and reason; the production build succeeds.
 
-### P2 — Protocol Core (M1)
-- **Entry:** Foundry installed; pre-contract decisions frozen: DR-12, DR-13, DR-14, DR-15, DR-16, DR-19, DR-20 (mechanism shape), DR-21, DR-22. Testnet deployment requires DR-40 and DR-42.
-- **Scope:** Foundry `contracts/` (`WotsVerifier`, `QVault`, `QVaultFactory`); unit, fuzz, invariant tests; coverage; gas snapshot; `packages/sdk` (seed, WOTS+, Merkle, message encoder, leaf journal); test vectors shared by the SDK and Solidity; deployment scripts; deployment to chain 46630; gas table in the README.
-- **Exit:** AC-01..AC-08, AC-12, AC-13, AC-15..AC-18, AC-20..AC-24, AC-37, AC-38 pass; the contract parts of AC-10, AC-39 (with a mock Stock Token), AC-40 (cap mechanism), and AC-42 (testnet deployment) pass; testnet addresses recorded in `deployments/46630.json`; contracts verified on the explorer (when available, DR-40).
+### P2 — Backend and Database
+- **Entry:** P1 complete, or started in parallel when staffing allows. DR-23, DR-24, DR-26, DR-27 decided or their assumptions accepted. Foundry is **not** an entry criterion: P2 runs on fixtures, recorded event logs, and a local PostgreSQL.
+- **Scope:** `services/db` schema and versioned migrations; `/api/v1` read API; event indexer with checkpoints, reorg handling, and reconciliation against fixture chains; Timekeeper rule engine and notifier with a local log transport; API status feed for the sync banner.
+- **Out of scope:** real chain endpoints (DR-40, DR-51), Telegram provisioning (DR-44), hosting (DR-43).
+- **Exit:** AC-36 (fixture reorg and restart part), AC-45, AC-19 (worker logic with a local transport), and the API part of AC-31 pass; migrations run cleanly from an empty database.
 
-### P3 — Testnet Integration (M2)
-- **Entry:** P1 and P2 complete. DR-17, DR-18, DR-23, DR-24, DR-26, DR-27 decided. DR-43 and DR-44 available for hosting and notifications.
-- **Scope:** wagmi/viem; encrypted local Q-Key storage, backup and restore; live app `/app/*`; PostgreSQL, migrations, indexer, `/api/v1` API; Timekeeper bot and notifications; deep links; network and transaction states; E2E on anvil and testnet; final `/how-it-works`; demo video material for X.
-- **Exit:** AC-09..AC-11, AC-14, AC-19, AC-25, AC-26, AC-28 (Testnet), AC-30, AC-31, AC-35, AC-36, AC-44..AC-46 pass; an end-to-end demo is recorded (video or Playwright recording).
+### P3 — FE/BE Integration, Contracts and SDK, Testnet Deployment, Mainnet Pre-Token Preparation
+- **Entry:** P1 and P2 complete for integration. For the contract workstream: Foundry installed and the pre-contract decisions frozen (DR-12, DR-13, DR-14, DR-15, DR-16, DR-19, DR-20 mechanism shape, DR-21, DR-22). Testnet deployment additionally needs DR-40, DR-42, and DR-51. Hosting and notifications need DR-43 and DR-44. DR-17 and DR-18 decided before local Q-Key storage ships.
+- **Parallel contract workstream:** if schedule and staffing justify it, contract and SDK work may start before P1 and P2 finish, on its own branch (for example `phase-3-contracts`). Its deliverables and evidence stay under P3.
+- **Scope:** Foundry `contracts/` (`WotsVerifier`, `QVault`, `QVaultFactory`); unit, fuzz, invariant tests; coverage; gas snapshot; `packages/sdk` (seed, WOTS+, Merkle, message encoder, leaf journal); shared test vectors; deployment scripts; deployment to chain 46630 and explorer verification; wagmi/viem; encrypted local Q-Key storage, backup and restore; live app `/app/*` wired to wallet, chain, SDK, and the P2 backend; indexer on anvil and testnet; deep links; network and transaction states; E2E on anvil and testnet; final `/how-it-works`; demo video material for X; Mainnet Pre-Token configuration (no QEEP token address) and fork rehearsal preparation.
+- **Exit:** AC-01..AC-18, AC-20..AC-26, AC-28 (Testnet), AC-30, AC-31, AC-35, AC-36 (anvil part), AC-37, AC-38, AC-44, AC-46 pass; the contract parts of AC-39 (with a mock Stock Token), AC-40 (cap mechanism), and AC-42 (testnet deployment) pass; AC-19 passes against testnet; testnet addresses recorded in `deployments/46630.json`; an end-to-end demo is recorded (video or Playwright recording).
 
-### P4 — Hardening & Release (M3)
+### P4 — Internal Audit and Release Closeout
 - **Entry:** P3 complete; DR-41, DR-45, DR-46, DR-47, DR-49 available; contract specification frozen (commit tagged by the user).
-- **Scope:** internal audit (checklist, static analysis, manual review); mainnet Stock Token fork tests; external audit; fixes and re-review; bug bounty; mainnet deployment rehearsal on a fork, then a dry run; mainnet beta on 4663 with a cap; closeout.
-- **Exit:** AC-39..AC-42 pass; audit report with no open critical/high findings; human sign-off recorded (section 8).
+- **Scope:** internal audit (checklist, static analysis, manual review); mainnet Stock Token fork tests; external audit; fixes and re-review; bug bounty; mainnet deployment rehearsal on a fork, then a dry run; release conditions; mainnet beta on 4663 with a cap; closeout.
+- **Exit:** AC-39..AC-42 pass; an external audit report with no open critical or high findings exists **before** any mainnet beta broadcast; every applicable release condition (cap, bounty, Legal copy, signers) is met; human sign-off recorded (section 8).
 
 ### Recommended sequence and schedule trade-off
 
-The brief targets M1 in week 1 and M2 in week 2. A strictly frontend-first sequence (finish P1, then start P2) delays M1 by the length of P1. P1 is estimated at 3–4 working days, which pushes M1 into week 2 and the M2 testnet demo into week 3.
+The brief targets M1 (contracts) in week 1 and M2 (testnet demo) in week 2. With this phase map, contract work belongs to P3, so a strictly sequential P1 → P2 → P3 order delays M1 by the length of P1 and P2.
 
-**Recommendation (DR-10):** run P1 and P2 as two parallel tracks. They are independent: P1 does not touch the chain and P2 does not touch the UI. P3 starts only after both are complete. This keeps M1 achievable in week 1 if the pre-contract decisions are frozen at the start of P2 and Foundry is installed. Parallel tracks require two sessions or two engineers, and the user remains the only one who commits, so each track uses its own branch (`phase-1-frontend`, `phase-2-protocol`).
+**Option (DR-10):** start the P3 contract workstream early, in parallel with P1 and P2, when a second session or engineer is available. P1 does not touch the chain, P2 runs on fixtures, and the contract workstream does not touch the UI, so the tracks are independent. Frontend work proceeds now without waiting for this staffing decision.
 
-Rough estimates (not commitments): P1 3–4 working days, P2 5 working days, P3 5–7 working days, P4 depends on the auditor's schedule (DR-45).
+Rough estimates (estimates only, not commitments): P1 3–4 working days, P2 3–5 working days, P3 contract workstream 5 working days plus integration 5–7 working days, P4 depends on the auditor's schedule (DR-45).
 
 ## 7. Phase handoff format
 
@@ -137,11 +141,11 @@ Engineering declares technical readiness based on evidence (`EV-xx`). Human sign
 
 | Gate | Technical readiness (engineering) | Human sign-off (owner) |
 | --- | --- | --- |
-| Start P1 | Toolchain available | Product Owner approves the P0 documents (DR-50) |
-| Public testnet deployment | P2 ACs pass | Head Dev approves the deployment; Legal approves public testnet copy (DR-47) |
+| Start P1 | Toolchain available | Product Owner approves the P0 documents (DR-50, met December 10, 2026) |
+| Public testnet deployment | P3 contract ACs pass | Head Dev approves the deployment; Legal approves public testnet copy (DR-47) |
 | Demo announcement (X video) | P3 ACs pass | Product Owner and Legal |
 | Audit freeze | Contract specification stable, coverage met | Head Dev |
-| Mainnet beta | P4 ACs pass, audit complete | Product Owner, Head Dev, Legal, Finance (cap and bounty) |
+| Mainnet beta | P4 ACs pass, external audit complete | Product Owner, Head Dev, Legal, Finance (cap and bounty) |
 
 ## 9. Source conflict register (`CF-xx`)
 
@@ -161,13 +165,16 @@ Engineering declares technical readiness based on evidence (`EV-xx`). Human sign
 | CF-12 | The brief targets M1 in week 1; a frontend-first sequence delays contracts | Brief Milestones | M1/M2 schedule | DR-10 |
 | CF-13 | The function signatures in the brief lack `nonce`, `validUntil`, change actions, and cancel by address | Brief Contracts | Contract interface differs from the brief | DR-15, DR-21, DR-22 |
 | CF-14 | The brief asks for a "how it works" page; the prototype only has landing sections | Brief Deliverables | Additional route | DR-25 |
-| CF-15 | The chain configuration in the brief cites third-party sources, not official documentation | Brief "Robinhood Chain configuration" label (`QEEP — Developer Brief.md`, section 4, line 97) | Risk of wrong parameters at deployment | DR-40 |
+| CF-15 | The chain configuration in the brief cites third-party sources, not official documentation | Brief "Robinhood Chain configuration" label (`QEEP — Developer Brief.md`, section 4, line 97) | Risk of wrong parameters at deployment | DR-40 (public facts), DR-51 (provider access) |
 | CF-16 | The HTML cannot change the cancel-only address or the default Drip; the brief is silent | HTML Security | Recovery capability if the cancel-only key leaks | DR-22, DR-63 |
+| CF-17 | The approved scroll effect dims the `#why` statement words until they light up (`#D2D2CF` on `#F7F4ED`, contrast 1.37:1); WCAG contrast audits flag the unlit words | HTML `.say .w`; Lighthouse `color-contrast` on `/` (accessibility 97) | Readers who stop mid-scroll see low-contrast words; the full text is in the DOM and fully lit with reduced motion | DR-53 |
+
+Phase renumbering note (P1 start, December 10, 2026): contract and SDK work moved from P2 to P3, and backend/database work moved from P3 to P2. References to phases in CF rows and earlier handoffs written before this date use the old numbering; section 6 and the decision register use the new numbering.
 
 ## 10. Decision register (`DR-xx`)
 
 Categories: **A** resolvable from evidence; **B** recommendation available, needs approval; **C** needs human input; **D** deferred, not blocking.
-Statuses: *Decided*, *Assumed* (in use until decided, reversible), *Open*, *Deferred*.
+Statuses: *Decided*, *Assumed* (in use until decided, reversible), *Accepted for P1* (in force for Phase 1 work only, reversible), *Proposal* (recommended protocol behavior used for planning, mocks, and draft tests; must not be encoded as final live behavior until decided), *Open*, *Deferred*.
 Owners are proposed roles: Product Owner, PM, Head Dev, Lead Engineer, Legal, Ops, Finance.
 
 ### 10.1 Category A — resolved from evidence
@@ -178,53 +185,56 @@ Owners are proposed roles: Product Owner, PM, Head Dev, Lead Engineer, Legal, Op
 | DR-02 | pnpm workspace monorepo: `apps/web`, `packages/sdk`, `contracts` (Foundry), `services/indexer`, `services/timekeeper`. | pnpm 9.15.9 and Node 22.11.0 installed; the brief separates contracts, SDK, web app, bot | Decided | P1 scaffold |
 | DR-03 | Fonts (Bricolage Grotesque, DM Sans) and Three.js are installed from npm and self-hosted, not loaded from a CDN. The Three.js version follows the prototype (0.164.1) unless there is a reason to upgrade. | The HTML loads from jsDelivr/unpkg; CSP and offline PWA need local assets | Decided | P1 |
 | DR-04 | Values used for signing (nonce, leaf bitmap, active root, default Drip, epoch) are always read directly from the chain immediately before signing, never from the indexer. | Brief: key reuse is the number one risk; the read model can lag | Decided | P3 |
-| DR-05 | The SDK uses a write-ahead journal: a leaf is marked "reserved" before broadcast; retries resend the identical signed payload; a reserved leaf is never used for another message. | Brief "No key reuse" rule (`QEEP — Developer Brief.md`, section 5, line 114) | Decided | P2 SDK |
-| DR-06 | Q-Key restore syncs the leaf bitmap from the chain, then selects the next leaf above `max(onchainUsed, journalUsed) + 16`. | Brief: the SDK stores local state plus an encrypted backup; backups can be stale | Decided | P2 SDK, P3 |
-| DR-07 | Spill cancels all active requests (`pending` and `ready`) by incrementing the vault `epoch`; `execute` rejects requests with an old epoch. | HTML `spill()` closes open withdrawals (CF-05) | Decided | P2 |
+| DR-05 | The SDK uses a write-ahead journal: a leaf is marked "reserved" before broadcast; retries resend the identical signed payload; a reserved leaf is never used for another message. | Brief "No key reuse" rule (`QEEP — Developer Brief.md`, section 5, line 114) | Decided | P3 SDK |
+| DR-06 | Q-Key restore syncs the leaf bitmap from the chain, then selects the next leaf above `max(onchainUsed, journalUsed) + 16`. | Brief: the SDK stores local state plus an encrypted backup; backups can be stale | Decided | P3 SDK and Q-Key restore |
+| DR-07 | Spill cancels all active requests (`pending` and `ready`) by incrementing the vault `epoch`; `execute` rejects requests with an old epoch. | HTML `spill()` closes open withdrawals (CF-05) | Decided | P3 contracts; P1 demo already simulates it |
 | DR-08 | Two distinct terms: **Backup address** (Spill destination, on-chain) and **Q-Key backup** (encrypted file containing the seed and leaf state, off-chain). The UI must not shorten either to just "backup" where that would be ambiguous. | The HTML uses "Backup address"; the brief says "encrypted backup" (`QEEP — Developer Brief.md`, section 5, line 114) | Decided | P1 copy, P3 |
+| DR-09 | The Phase 1 port keeps the prototype's behavior line by line: markup is converted to JSX components; demo state and transitions live in a typed engine (`apps/web/src/demo/engine.ts`); the prototype's DOM runtime, HTML templates, and Three.js mascot are extracted as JavaScript modules (`runtime.js`, `templates.js`, `mascot3d.js`) with hash routes replaced by path routes. The landing and the demo vault share one document through the `(qeep)` route group. Live code (`src/vault`, `src/components/live`, `/app`) never imports `src/demo` (lint rule). The live app in P3 is built as React components on the same CSS. | Measured parity: 0.00% pixel difference at 390/768/1280/1440 px for the landing and all five demo views (EV-27) | Decided | P1; revisit for P3 live views |
 
 ### 10.2 Category B — recommendation available
 
-**DR-10 — P1 and P2 sequencing**
-- Recommendation: run P1 and P2 in parallel on separate branches; P3 follows both.
-- Alternatives: (a) sequential P1→P2: one track, easier to manage, M1 slips by about 3–4 working days; (b) P2 first: M1 on time, but the production landing page and SEO are delayed.
-- Owner: PM with Head Dev. Dependency: capacity for two sessions/engineers. Latest decision point: before P1 starts.
-- Reversible assumption: parallel. If only one track is available, run P2 first when the M1 target matters more than the landing page.
-- Status: Assumed. Independent work: P1 can start regardless of the outcome.
+**DR-10 — Early start of the P3 contract workstream**
+- Recommendation: when a second session or engineer is available, start the P3 contract and SDK workstream early, in parallel with P1 and P2, on its own branch. Its deliverables and evidence stay under P3. Integration work in P3 still waits for P1 and P2.
+- Alternatives: (a) strictly sequential P1 → P2 → P3: one track, easiest to manage, M1 slips by roughly the length of P1 and P2 (estimate); (b) pause frontend work to start contracts first: M1 sooner, landing and demo delayed.
+- Owner: PM with Head Dev. Dependency: capacity for a second session or engineer; Foundry installed. Latest decision point: when the M1 date is reconfirmed.
+- Reversible assumption: sequential until staffing is confirmed. Frontend work proceeds without waiting for this decision (user instruction, December 10, 2026).
+- Status: Assumed. Blocks: nothing in P1 or P2. Schedule figures in section 6 are estimates.
 
 **DR-11 — CTA targets and demo routes**
 - Recommendation: "Launch App" opens `/app` in the Testnet and Mainnet environments and `/demo/overview` in the Demo environment. "Try the withdrawal demo" keeps running the Drip demo on the landing page. "Open the demo vault" and the footer "Demo vault" links open `/demo/*`.
 - Alternative: Launch App always goes to the demo until mainnet (safer against confusion, but the testnet cannot be demoed from the landing page).
-- Owner: Product Owner. Latest decision point: end of P1. Reversible assumption: the recommendation is used and controlled through environment configuration.
-- Status: Assumed. Independent work: the component port is unaffected.
+- P1 routing (in force): the public landing stays at `/`, the runnable demo at `/demo/*`, and the real app entry point at `/app`. The landing keeps every approved path into the demo. While live integration is pending, `/app` shows an accurate status and an obvious path to the demo.
+- Owner: Product Owner. Latest decision point: end of P3 (before the public testnet announcement). The choice is controlled through environment configuration.
+- Status: Accepted for P1 (user instruction, December 10, 2026), reversible. Independent work: the component port is unaffected.
 
 **DR-12 — Drip range**
 - Recommendation: the contract accepts a continuous Drip. `MIN_DRIP = 1 hour`, `MAX_DELAY = 7 days`. Vault default Drip in `[MIN_DRIP, MAX_DELAY]`. Per-request delay in `[defaultDrip, MAX_DELAY]`. The UI keeps showing the prototype's 4 presets.
 - Alternatives: the contract accepts only 4 enum values (simpler to audit, inflexible); no upper bound (risk of funds locked for a long time through input mistakes).
-- Owner: Head Dev. Latest decision point: start of P2. Assumption: the recommendation.
+- Owner: Head Dev. Latest decision point: start of the P3 contract workstream. Assumption: the recommendation.
 - Status: Assumed. Independent work: SDK, verifier.
 
 **DR-13 — Timekeeper limits**
 - Recommendation: max 3 Timekeepers per vault. Each request can be extended **once** in total (by any Timekeeper) with `extension ≤ TK_MAX_EXT = 8 hours`, only while `pending`. This satisfies "limited per request and in total".
 - Alternatives: each Timekeeper once per request (up to 24 hours total, larger griefing); a total limit per period (requires extra state).
-- Owner: Product Owner (values), Head Dev (mechanism). Latest decision point: start of P2. Assumption: the recommendation (matches the HTML).
+- Owner: Product Owner (values), Head Dev (mechanism). Latest decision point: start of the P3 contract workstream. Assumption: the recommendation (matches the HTML).
 - Status: Assumed.
 
 **DR-14 — Asset registry for Spill**
 - Recommendation: each vault keeps its own asset list (max `MAX_ASSETS = 16`, ETH always included). The initial list comes from the factory default at deployment. Adding an asset: a Q-Key action that takes effect immediately (it increases protection). Removing an asset: through `MAX_DELAY`. Spill iterates the list, uses `try/catch` per asset with a per-transfer gas limit, and emits a per-asset result. Assets outside the list can still be withdrawn through a regular request.
 - Alternatives: a global factory allowlist (an admin could affect Spill for every vault); a permissionless registry (griefing with malicious tokens).
-- Owner: Head Dev. Latest decision point: start of P2, mandatory before the audit. Assumption: the recommendation.
-- Status: Assumed.
+- Owner: Head Dev. Latest decision point: start of the P3 contract workstream, mandatory before the audit.
+- **Open point:** Spill partial-failure behavior (whether one failing asset is skipped with a per-asset event or reverts the whole Spill) is not decided. The live UI must not present either behavior as final.
+- Status: Proposal. Does not block P1 or P2; the demo keeps the prototype's all-assets Spill.
 
 **DR-15 — WOTS+ variant and message format**
 - Recommendation: WOTS+ `n = 32`, `w = 16`, `len = 67` (64 + 3 checksum) over keccak256, with a SPHINCS+-style tweakable hash: `F(pubSeed, adrs, x) = keccak256(pubSeed ‖ adrs ‖ x)`. Leaf = `keccak256(pubSeed ‖ leafAdrs ‖ pk_0 ‖ … ‖ pk_66)`. Merkle node = `keccak256(pubSeed ‖ nodeAdrs ‖ left ‖ right)`. `pubSeed` is stored in the vault together with the root. Message digest = `keccak256(abi.encode(DOMAIN_TAG, chainId, vault, nonce, requestEpoch, keyEpoch, actionType, asset, to, amount, delay, ref, keccak256(data), validUntil))` (details in ARCHITECTURE.md section 4.5). Signatures expire after `validUntil`.
 - Alternatives: classic WOTS without tweaks (cheaper gas, weaker multi-target security); an L-tree leaf hash (more hashing).
-- Owner: Head Dev, verified by the auditor. Latest decision point: start of P2, frozen before the audit. Assumption: the recommendation. Status: Assumed.
+- Owner: Head Dev, verified by the auditor. Latest decision point: start of the P3 contract workstream, frozen before the audit. Status: Proposal. Does not block P1 or P2.
 
 **DR-16 — Reserved leaves and warnings**
 - Recommendation: the last 8 leaves (`RESERVED_LEAVES = 8`) can only be used for Spill, root changes, and cancel. The UI warns when ≤ 64 keys remain and suggests rotation.
 - Alternative: no reserve (risk of being locked out of Spill when keys run out).
-- Owner: Head Dev. Latest decision point: start of P2. Status: Assumed.
+- Owner: Head Dev. Latest decision point: start of the P3 contract workstream. Status: Proposal. Does not block P1 or P2.
 
 **DR-17 — Single active signing device**
 - Recommendation: the MVP supports one active signing device per Q-Key. Restoring on a new device is a "device move": the old device must be treated as inactive. The UI shows a warning and applies DR-06.
@@ -239,32 +249,34 @@ Owners are proposed roles: Product Owner, PM, Head Dev, Lead Engineer, Legal, Op
 **DR-19 — Admin and upgradeability**
 - Recommendation: vaults and the implementation are not upgradeable. No admin role over vault funds or vault parameters. The factory has an owner (multisig) that only controls the beta gate (DR-20) and the default asset list for new vaults. The factory owner cannot affect existing vaults.
 - Alternative: upgradeable proxies (bugs can be fixed, but this creates an ECDSA key with power over vaults, contradicting the USP).
-- Owner: Head Dev, Product Owner. Latest decision point: start of P2. Status: Assumed.
+- Owner: Head Dev, Product Owner. Latest decision point: start of the P3 contract workstream. Status: Assumed.
 
 **DR-20 — Beta TVL cap enforcement**
 - Recommendation: (1) the factory has a beta gate: creating a mainnet vault requires the creator address to be on an allowlist or an operator-signed invite code; (2) a per-vault ETH cap is enforced in `receive()`; (3) ERC-20 and Stock Token caps are policy: the UI refuses deposits above the cap and the indexer raises alerts, because incoming ERC-20 transfers cannot be blocked and the MVP has no price oracle; (4) caps are announced as per-asset limits in token units. Cap values are in DR-46.
 - Alternatives: a price oracle for value caps (adds dependencies and audit surface); no on-chain cap at all (violates the brief).
-- Owner: Product Owner, Head Dev. Latest decision point: before the audit freeze (P4 entry). The mechanism is used as an assumption in P2. Status: Assumed.
+- Owner: Product Owner, Head Dev. Latest decision point: before the audit freeze (P4 entry). The mechanism is used as an assumption in the P3 contract workstream. Status: Assumed.
 
 **DR-21 — Applying sensitive changes**
 - Recommendation: changes (backup address, root, add/remove Timekeeper, cancel-only address, asset removal) are queued with the Q-Key and take effect lazily: read functions and actions use the new value once `block.timestamp ≥ effectiveAt`. No "apply" transaction is needed. At most one pending change per kind.
 - Alternative: an explicit `applyChange` function callable by anyone (clearer events, needs an extra transaction).
-- Owner: Head Dev. Latest decision point: start of P2. Status: Assumed.
+- **Open point:** the effective timing of configuration changes (lazy application vs an explicit apply transaction) is not decided.
+- Owner: Head Dev. Latest decision point: start of the P3 contract workstream. Status: Proposal. Does not block P1 or P2; P1 shows pending changes only in the demo.
 
 **DR-22 — Cancelling pending changes and replacing the cancel-only address**
 - Recommendation: a pending change can be cancelled with the Q-Key or by the cancel-only address before it takes effect. The cancel-only address can be replaced through `MAX_DELAY`.
 - Alternative: only the Q-Key can cancel (the cancel-only address is useless if the Q-Key is stolen and the thief replaces the Backup address).
-- Owner: Product Owner, Head Dev. Latest decision point: start of P2. Status: Assumed.
+- **Open point:** broader cancel-only permissions (cancelling pending configuration changes, not only withdrawal requests) are not decided.
+- Owner: Product Owner, Head Dev. Latest decision point: start of the P3 contract workstream. Status: Proposal. Does not block P1 or P2.
 
 **DR-23 — API and worker placement**
 - Recommendation: the read API lives in Next.js route handlers (`/api/v1/*`). The indexer, Timekeeper bot, and notifier run as separate Node processes sharing `services/*` packages.
 - Alternative: a single separate API service (more infrastructure).
-- Owner: Head Dev. Latest decision point: start of P3. Status: Assumed.
+- Owner: Head Dev. Latest decision point: start of P2. Status: Assumed.
 
 **DR-24 — ORM and migrations**
 - Recommendation: Drizzle ORM + drizzle-kit, versioned SQL migrations in the repository, run explicitly (not automatically at startup).
 - Alternatives: Prisma (complete tooling, heavier runtime); raw SQL + node-pg-migrate.
-- Owner: Head Dev. Latest decision point: start of P3. Status: Assumed.
+- Owner: Head Dev. Latest decision point: start of P2. Status: Assumed.
 
 **DR-25 — "How it works" page**
 - Recommendation: an indexable `/how-it-works` route covering the steps Setup → Deposit → Request → Drip → Cancel/Execute → Spill, the roles matrix, and honest claims. Skeleton in P1, final content in P3.
@@ -274,28 +286,39 @@ Owners are proposed roles: Product Owner, PM, Head Dev, Lead Engineer, Legal, Op
 **DR-26 — Notification channel**
 - Recommendation: Telegram first (simple bot, opt-in via a `start` deep link), email later.
 - Alternative: email first (requires a provider and domain reputation).
-- Owner: PM. Dependency: DR-44. Latest decision point: start of P3. Status: Assumed.
+- Owner: PM. Dependency: DR-44. Latest decision point: start of P2. Status: Assumed.
 
 **DR-27 — Indexer confirmation**
 - Recommendation: the indexer processes blocks up to the `safe` tag (fallback: `latest − 20` blocks when the tag is unsupported), keeps the last 256 block hashes for reorg detection, and shows `latest` events as "unconfirmed" in the UI.
 - Alternatives: `finalized` only (too slow for Timekeeper notifications); `latest` only (reorg-prone).
-- Owner: Head Dev. Dependency: DR-40 (chain finality behavior). Latest decision point: start of P3. Status: Assumed.
+- Owner: Head Dev. Dependency: DR-40 (chain finality behavior). Latest decision point: start of P2. Status: Assumed.
+
+**DR-52 — AC-27 visual parity threshold**
+- Recommendation: at most 1% of pixels may differ per page and width (pixelmatch threshold 0.1), measured against `qeep-v2x1.html` with reduced motion, the SVG mascot, and a fixed clock at 390/768/1280/1440 px. The parity spec enforces this value (`PARITY_MAX_RATIO`, default 0.01). Phase 1 measured 0.00% on every pair.
+- Alternative: a stricter 0.1% (sensitive to font rasterization differences between machines).
+- Owner: Product Owner. Latest decision point: Phase 1 sign-off. Status: Assumed.
+
+**DR-53 — Contrast of the unlit statement words (CF-17)**
+- Recommendation: raise the unlit word color so it meets 3:1 for large text, keeping the light-up effect. This is a visual change, so it needs Product Owner approval before it ships.
+- Alternative: keep the approved look; the full statement is available to assistive technology and with reduced motion.
+- Owner: Product Owner. Latest decision point: before the public testnet landing (P3). Status: Open. Phase 1 keeps the approved look for parity.
 
 ### 10.3 Category C — needs human input
 
 | ID | Exactly what is needed | Owner | Affected step | Status | Independent work |
 | --- | --- | --- | --- | --- | --- |
-| DR-40 | Confirmation from official Robinhood Chain documentation: chain IDs 46630/4663, official RPC URLs, explorer and verification API, testnet faucet, finality behavior (`safe`/`finalized`), calldata size limits. | Head Dev | P2 testnet deployment, P3 indexer, P4 mainnet | Open | P1, P2 code and local tests on anvil |
-| DR-41 | Stock Token contract addresses on testnet and mainnet, the token standard, and the issuer's transfer restriction rules (recipient allowlist, trading hours, pause). | Product Owner | P2 fixtures, P4 fork tests (AC-39) | Open | Tests with a mock token that mimics the restrictions |
-| DR-42 | Provisioning action: Head Dev prepares the testnet deployer as a local Foundry keystore on the deployment machine and funds it from the faucet. No key is shared in chat or documents. | Head Dev | P2 testnet deployment | Open | Deployment to local anvil |
+| DR-40 | **Public network facts, researchable and verifiable by engineering:** chain IDs 46630/4663, official public RPC URLs, explorer and verification API endpoints, testnet faucet location, finality behavior (`safe`/`finalized`), calldata size limits, gas and L1 data pricing model. Each fact is recorded with its official source URL and the date checked. Research can be done by engineering; Head Dev confirms the result. Recategorized at P1 start: effectively category B (engineering research, Head Dev confirmation); kept here for ID stability. Team-owned inputs moved to DR-51. | Head Dev | P3 testnet deployment, P3 indexer, P4 mainnet | Open | All of P1 and P2 (fixtures, local environment) |
+| DR-41 | Stock Token contract addresses on testnet and mainnet, the token standard, and the issuer's transfer restriction rules (recipient allowlist, trading hours, pause). | Product Owner | P3 fixtures, P4 fork tests (AC-39) | Open | Tests with a mock token that mimics the restrictions |
+| DR-42 | Provisioning action: Head Dev prepares the testnet deployer as a local Foundry keystore on the deployment machine and funds it from the faucet. No key is shared in chat or documents. | Head Dev | P3 testnet deployment | Open | Deployment to local anvil |
 | DR-43 | Hosting choice and monthly budget for the web app, workers, and PostgreSQL per environment (Testnet, Mainnet). | PM, Finance | P3 deployment, P4 | Open | Local development |
-| DR-44 | Provisioning of the Telegram bot (token stored in the hosting secret manager) and, if used, an email provider with a sending domain. | PM, Ops | P3 notifications (AC-19, AC-45) | Open | Notifier with a local log transport |
+| DR-44 | Provisioning of the Telegram bot (token stored in the hosting secret manager) and, if used, an email provider with a sending domain. | PM, Ops | P3 live notifications (AC-19 on testnet) | Open | P2 notifier with a local log transport |
 | DR-45 | External audit vendor, schedule, and approved budget; bug bounty platform and budget. | Product Owner, Finance | P4 | Open | Internal audit |
-| DR-46 | Beta cap values per asset (ETH, each ERC-20, each Stock Token) and the gating policy (allowlist or invite). | Product Owner, Finance | P2 constants (provisional defaults), P4 freeze | Open | Mechanism with placeholder values |
+| DR-46 | Beta cap values per asset (ETH, each ERC-20, each Stock Token) and the gating policy (allowlist or invite). | Product Owner, Finance | P3 constants (provisional defaults), P4 freeze | Open | Mechanism with placeholder values |
 | DR-47 | Legal review of claims, disclaimers, terms of use, the notification privacy policy, and the "Built on Robinhood Chain" copy. | Legal | P3 public testnet, P4 mainnet, demo video | Open | All technical work |
-| DR-48 | Production domain and the official X account URL for the `SOCIAL.x` footer slot. | Product Owner | P1 final metadata (placeholder allowed), P3 | Open | Metadata with placeholders |
+| DR-48 | Production domain and the official X account URL for the `SOCIAL.x` footer slot. | Product Owner | P3 public testnet and final metadata (placeholder allowed in P1) | Open. The domain has not been bought yet (December 10, 2026); Phase 1 closes with production URL verification pending and the indexable configuration verified on an example origin | Metadata with placeholders; `NEXT_PUBLIC_SITE_URL` and `NEXT_PUBLIC_SOCIAL_X` switch it on |
 | DR-49 | Mainnet signers: hardware wallet or multisig for the deployer and the factory owner, plus the list of signers. | Head Dev, Product Owner | P4 rehearsal and deployment | Open | Rehearsal on a fork |
-| DR-50 | Product Owner sign-off on the five P0 documents and on decisions DR-10 and DR-11, plus the instruction to start P1. | Product Owner | P1 start | Open | — |
+| DR-50 | Product Owner sign-off on the five P0 documents and the instruction to start P1. | Product Owner | P1 start | **Decided** (December 10, 2026: P0 accepted as the working baseline and P1 authorized; DR-10 and DR-11 handled as recorded above) | — |
+| DR-51 | **Team-owned provider choices and access:** the RPC provider for each environment (public endpoint or a paid provider) and its API keys, the explorer verification API key, faucet funding of the deployer, and monitoring access. Keys live only in the hosting secret manager or local uncommitted files. | Head Dev, Ops | P3 testnet deployment and hosted indexer, P4 mainnet | Open | All of P1 and P2 |
 
 ### 10.4 Category D — deferred
 
@@ -313,10 +336,10 @@ Owners are proposed roles: Product Owner, PM, Head Dev, Lead Engineer, Legal, Op
 
 | Phase | Status | Notes |
 | --- | --- | --- |
-| P0 | Complete, awaiting sign-off | Five documents created on branch `phase-0-docs` |
-| P1 | Technically ready, awaiting DR-50 | Node 22.11.0, pnpm 9.15.9 available |
-| P2 | Partially blocked | Foundry not installed; pre-contract decisions are Assumed; deployment needs DR-40, DR-42 |
-| P3 | Not started | Needs P1, P2 |
+| P0 | Complete, accepted as the working baseline | Five documents created on branch `phase-0-docs` |
+| P1 | Complete on branch `phase-1-frontend`, awaiting user review, commit, and Product Owner sign-off | Exit ACs have evidence (Playwright, axe, parity, Lighthouse with the production configuration: SEO 100 on `/` and `/how-it-works`). Open human items: DR-52 threshold confirmation, DR-53, approval of (new) copy on `/app`, production domain (DR-48, deferred until purchased), install test on a physical device |
+| P2 | Not started, not blocked | Needs P1 (or parallel staffing) and DR-23/24/26/27 assumptions; Foundry not required |
+| P3 | Not started | Integration needs P1, P2. Contract workstream needs Foundry and the pre-contract decisions (may start early, DR-10). Deployment needs DR-40, DR-42, DR-51 |
 | P4 | Not started | Needs P3, DR-45..DR-49 |
 
 ## graphify
