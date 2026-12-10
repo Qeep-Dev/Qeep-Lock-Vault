@@ -68,7 +68,7 @@ Old hash links (`/#app/<view>`) are redirected on the client to `/demo/<view>` s
 ### UF-03 — Launch App
 - **Actor:** prospective owner, Timekeeper, cancel-only holder, or anyone.
 - **Prerequisite:** Testnet or Mainnet environment.
-- **UI (new):** an `/app` page with three options: "Create a vault" (`/app/setup`), "Open a vault on this device" (a list of vaults whose Q-Key is stored locally), "Restore from Q-Key backup" (`/app/restore`). An "Open by address" field for Timekeepers, cancel-only holders, or executors without a Q-Key. A wallet connection is only needed to send transactions.
+- **UI (new):** while live integration is pending (P1), `/app` says "Live vault access isn’t available yet. Try the QEEP demo." with a "Try the demo" action and labels unavailable options "Coming to testnet." (DR-54). Once live, an `/app` page with three options: "Create a vault" (`/app/setup`), "Open a vault on this device" (a list of vaults whose Q-Key is stored locally), "Restore from Q-Key backup" (`/app/restore`). An "Open by address" field for Timekeepers, cancel-only holders, or executors without a Q-Key. A wallet connection is only needed to send transactions.
 - **Chain state:** reads `VaultCreated` through the API for known vaults; reads the vault directly from the chain when opened by address.
 - **Failure:** XS-01, XS-07.
 - **Reload:** the local vault list is read from IndexedDB; displaying addresses does not require unlocking.
@@ -112,7 +112,7 @@ Each flow names the actor, prerequisites, expected UI, chain state, failure hand
 ### UF-06 — Restoring the Q-Key from a backup (new device)
 - **Actor:** owner.
 - **Prerequisite:** the Q-Key backup file and the passphrase.
-- **UI:** `/app/restore`: choose the file, enter the passphrase, and the app derives the root and looks up vaults with that root through `VaultCreated` (API, falling back to RPC logs). Warning **(new)**: "Use one device to sign. Stop using the Q-Key on any other device." (DR-17).
+- **UI:** `/app/restore`: choose the file, enter the passphrase, and the app derives the root and looks up vaults with that root through `VaultCreated` (API, falling back to RPC logs). Warning (DR-54): "Use your Q-Key on one device at a time." (DR-17).
 - **Chain state:** the leaf bitmap and nonce are synced from the chain; the next leaf is selected per DR-06.
 - **Failure:** wrong passphrase; corrupted file or unknown version; the root matches no vault ("No vault uses this Q-Key on this network." **(new)**).
 - **Reload:** the restored Q-Key is stored encrypted as in UF-05.
@@ -224,9 +224,9 @@ Each flow names the actor, prerequisites, expected UI, chain state, failure hand
 
 | ID | State | Expected UI | Rule |
 | --- | --- | --- | --- |
-| XS-01 | Wrong network | Red network chip in `apptop`/`vaultchip`, banner "Switch to Robinhood Chain" **(new)**, all write buttons disabled | Reads keep working through the app's RPC, not the wallet |
+| XS-01 | Wrong network | Red network chip in `apptop`/`vaultchip`, banner "Switch to {networkName} to continue." (DR-54), all write buttons disabled | Reads keep working through the app's RPC, not the wallet |
 | XS-02 | Signing or wallet rejected | The dialog returns to review, error toast "That did not go through" with the reason; a "Send again" button reuses the same payload | The leaf is never used for another message (DR-05) |
-| XS-03 | Stale data / lagging indexer | Banner "Syncing. Showing data from block N." **(new)**; activity labelled accordingly | Signing and request status are read from the chain |
+| XS-03 | Stale data / lagging indexer | Banner "Syncing. Showing vault data as of block {blockNumber}." (DR-54); activity labelled accordingly | Signing and request status are read from the chain |
 | XS-04 | Pending confirmation | Busy button with a verb ("Signing with Q-Key…", "Executing…"), then a "Submitted" toast with hash and explorer link, then a success toast | Status is stored in the journal for reloads |
 | XS-05 | Q-Key locked or missing on the device | Q-Key actions show "Unlock Q-Key" or "This device has no Q-Key for this vault. Restore from backup." **(new)** | Non-Q-Key actions (execute, cancel-only, flag) stay available |
 | XS-06 | Offline | Banner "Offline" **(new)**, last data marked stale, all write actions disabled | The service worker only serves the shell |

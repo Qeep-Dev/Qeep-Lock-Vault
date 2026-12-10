@@ -179,13 +179,13 @@ Format: `REQ-<AREA>-nn` with one or more `AC-nn`. Every AC must be testable; its
 ### 7.11 Frontend (FE)
 
 **REQ-FE-01 — Parity with the approved UI.**
-- **AC-27:** Screenshots of the landing page and `/demo/*` at widths 390, 768, 1280, and 1440 px match the prototype within the agreed visual threshold. Every prototype demo interaction works in `/demo/*` with the same results and copy.
+- **AC-27:** Screenshots of the landing page and `/demo/*` at widths 390, 768, 1280, and 1440 px match the prototype within the agreed visual threshold (DR-52: at most 1% differing pixels per page and viewport, never averaged; CTAs, navigation, form controls, and timer layout match within 2 px; a missing reference is reported as skipped, not passed). Every prototype demo interaction works in `/demo/*` with the same results and copy.
 
 **REQ-FE-02 — Environment differences.**
 - **AC-28:** Demo shows the "Simulation" label and a fictional-data notice; Testnet shows a testnet banner; the Mainnet beta shows a beta banner with the cap. Roadmap and footer copy match the environment (DESIGN_SYSTEM.md section 11).
 
 **REQ-FE-03 — Accessibility.**
-- **AC-29:** axe finds no serious or critical violations. Every flow can be completed with the keyboard. With `prefers-reduced-motion`, there is no pinning, zooming, or looping animation.
+- **AC-29:** axe finds no serious or critical violations. Text contrast meets WCAG AA (4.5:1 for normal text, 3:1 for large-scale text), including scroll-revealed text in its unlit state (DR-53). Every flow can be completed with the keyboard. With `prefers-reduced-motion`, there is no pinning, zooming, or looping animation.
 
 **REQ-FE-04 — Role-based views.**
 - **AC-30:** A wallet connected as a Timekeeper only sees the extend action; as cancel-only, only cancel; other addresses only see execute when `ready`. Q-Key actions are only enabled when this vault's Q-Key is on the device and unlocked.
@@ -327,9 +327,9 @@ Evidence is stored in the repository unless stated otherwise. The paths below ar
 | EV-24 | Registry tests (add, limit of 16, removal through the delay) |
 | EV-25 | Wrong network and RPC failure E2E |
 | EV-26 | Transaction lifecycle and wallet rejection E2E |
-| EV-27 | Playwright visual snapshots vs prototype reference screenshots + demo E2E |
+| EV-27 | Playwright visual snapshots vs prototype reference screenshots (per-snapshot ratios and critical UI checks in `parity.json`) + demo E2E |
 | EV-28 | Per-environment E2E (configuration flags) + copy checklist |
-| EV-29 | axe report per route + keyboard E2E + reduced motion E2E |
+| EV-29 | axe report per route + computed-contrast report (`contrast.json`) at 390/768/1280/1440 px + keyboard E2E + reduced motion E2E |
 | EV-30 | E2E with a test wallet per role |
 | EV-31 | E2E with the indexer stopped |
 | EV-32 | Metadata check script + Lighthouse report |

@@ -303,7 +303,9 @@ body[data-three="ready"] .dial__fb{display:none}
 .threats{background:var(--ivory)}
 .threats__in{padding-block:clamp(96px,13vw,180px) clamp(64px,9vw,120px)}
 .say{max-width:17.5em;font:700 clamp(2rem,4.7vw,4.3rem)/1.04 var(--display);letter-spacing:-.034em}
-.say .w{opacity:.16;transition:opacity .35s}
+/* DR-53: unlit words were opacity .16 (1.38:1) in qeep-v2x1.html; .5 gives 3.24:1 on --ivory for this
+   large bold text (WCAG AA large-scale, 3:1) while keeping the scroll reveal. Intentional difference. */
+.say .w{opacity:.5;transition:opacity .35s}
 .say .w.on{opacity:1}
 .say mark{background:none;color:inherit;text-decoration:underline;text-decoration-thickness:.1em;text-underline-offset:.14em;text-decoration-color:transparent;transition:text-decoration-color .6s}
 .say mark.on{text-decoration-color:var(--amber)}

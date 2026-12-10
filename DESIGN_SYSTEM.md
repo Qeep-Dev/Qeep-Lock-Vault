@@ -146,7 +146,7 @@ The viewport uses `viewport-fit=cover` and `env(safe-area-inset-bottom)`. Screen
 | Portal | Sticky hero; the vault chapter opens through the hole of the Q (`clip-path: circle`) while scrolling | Hero and `#drip` follow each other without pinning |
 | Island | Theme follows the section; steps aside during the portal; the Drip chip pulses | Pulse stops |
 | Reveal | `[data-rv]` rises 24px when entering the viewport | Shown immediately |
-| `.say` statement | Words light up with scroll; `mark` gets an amber underline | All words lit |
+| `.say` statement | Words light up with scroll from opacity .5 (DR-53; the prototype used .16) to 1; `mark` gets an amber underline | All words lit |
 | Safeguards | The step nearest the middle of the screen drives the stage | All steps fully shown |
 | Walkthrough | Desktop: scrolling selects the step; screens fade over 170ms | Instant switch |
 | Amber band | Moves with scroll direction, max 24px per frame | Static, wrapped |
@@ -260,7 +260,7 @@ The headline, lede, CTAs, hero facts, all section text, the roles table, the FAQ
 
 ## 13. P1 parity checklist
 
-Status at the Phase 1 handoff (December 10, 2026): automated parity (`apps/web/e2e/parity.spec.ts`, reduced motion, SVG mascot, fixed clock) measured 0.00% pixel difference for the landing and the five demo views at all four widths; 3D and full-motion spot checks (portal, Drip dial, safeguards at 1440 px) measured at most 0.05%. Intentional difference: the amber band text is now `sr-only` text (section 12.1 fix note). The agreed visual threshold for AC-27 is still to be set by the Product Owner.
+Status at the Phase 1 handoff (December 10, 2026): automated parity (`apps/web/e2e/parity.spec.ts`, reduced motion, SVG mascot, fixed clock) measured 0.00% pixel difference for the landing and the five demo views at all four widths; 3D and full-motion spot checks (portal, Drip dial, safeguards at 1440 px) measured at most 0.05%. Threshold: DR-52 (at most 1% per page and viewport, never averaged, plus critical UI checks); after the DR-53 change all 28 snapshots pass (landing 0.0004% to 0.0012%, demo views 0%). Intentional differences: the amber band text is now `sr-only` text (section 12.1 fix note), and unlit statement words use opacity .5 instead of .16 (DR-53, 3.24:1).
 
 - [ ] Color, font, radius, and shadow tokens match section 2.
 - [ ] Every landing section and anchor exists with identical copy.

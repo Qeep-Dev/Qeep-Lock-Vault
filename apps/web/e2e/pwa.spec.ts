@@ -23,7 +23,7 @@ test('offline: /app shows the Offline banner and keeps actions disabled; navigat
   await page.goto('/app');
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });
   await page.reload();   // controlled by the service worker from here
-  await expect(page.locator('[data-testid="live-status"]')).toContainText('Live vault access is not connected in this build.');
+  await expect(page.locator('[data-testid="live-status"]')).toContainText('Live vault access isn’t available yet. Try the QEEP demo.');
   await context.setOffline(true);
   await expect(page.locator('[data-testid="offline-banner"]')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Check address' })).toBeDisabled();
