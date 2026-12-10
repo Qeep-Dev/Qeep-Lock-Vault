@@ -167,7 +167,7 @@ Engineering declares technical readiness based on evidence (`EV-xx`). Human sign
 | CF-14 | The brief asks for a "how it works" page; the prototype only has landing sections | Brief Deliverables | Additional route | DR-25 |
 | CF-15 | The chain configuration in the brief cites third-party sources, not official documentation | Brief "Robinhood Chain configuration" label (`QEEP — Developer Brief.md`, section 4, line 97) | Risk of wrong parameters at deployment | DR-40 (public facts), DR-51 (provider access) |
 | CF-16 | The HTML cannot change the cancel-only address or the default Drip; the brief is silent | HTML Security | Recovery capability if the cancel-only key leaks | DR-22, DR-63 |
-| CF-17 | The approved scroll effect dims the `#why` statement words until they light up (`#D2D2CF` on `#F7F4ED`, contrast 1.37:1); WCAG contrast audits flag the unlit words | HTML `.say .w`; Lighthouse `color-contrast` on `/` (accessibility 97) | Readers who stop mid-scroll see low-contrast words; the full text is in the DOM and fully lit with reduced motion | DR-53 |
+| CF-17 | The approved scroll effect dims the `#why` statement words until they light up (`#D2D2CF` on `#F7F4ED`, contrast 1.37:1); WCAG contrast audits flag the unlit words | HTML `.say .w`; Lighthouse `color-contrast` on `/` (accessibility 97) | Readers who stop mid-scroll see low-contrast words; the full text is in the DOM and fully lit with reduced motion | DR-53 (Decided: unlit words raised to 3.24:1, reveal kept) |
 
 Phase renumbering note (P1 start, December 10, 2026): contract and SDK work moved from P2 to P3, and backend/database work moved from P3 to P2. References to phases in CF rows and earlier handoffs written before this date use the old numbering; section 6 and the decision register use the new numbering.
 
@@ -294,14 +294,21 @@ Owners are proposed roles: Product Owner, PM, Head Dev, Lead Engineer, Legal, Op
 - Owner: Head Dev. Dependency: DR-40 (chain finality behavior). Latest decision point: start of P2. Status: Assumed.
 
 **DR-52 — AC-27 visual parity threshold**
-- Recommendation: at most 1% of pixels may differ per page and width (pixelmatch threshold 0.1), measured against `qeep-v2x1.html` with reduced motion, the SVG mascot, and a fixed clock at 390/768/1280/1440 px. The parity spec enforces this value (`PARITY_MAX_RATIO`, default 0.01). Phase 1 measured 0.00% on every pair.
-- Alternative: a stricter 0.1% (sensitive to font rasterization differences between machines).
-- Owner: Product Owner. Latest decision point: Phase 1 sign-off. Status: Assumed.
+- Decision: each snapshot (one page at one viewport: 390, 768, 1280, 1440 px) may differ from `qeep-v2x1.html` in at most 1% of its pixels (pixelmatch threshold 0.1), measured with reduced motion, the SVG mascot, and a fixed clock. Results are never averaged across snapshots. Page height must match.
+- Critical UI is checked separately in every snapshot: CTAs, navigation, form controls, and timer layout must have the same visibility as the prototype and sit within 2 px of its position and size.
+- When the reference HTML is not present (it is kept locally and not committed), the parity run reports every snapshot as skipped, never as passed.
+- Owner: Product Owner. Status: Decided (December 10, 2026). Evidence: `apps/web/e2e/parity.spec.ts`, `apps/web/test-results/parity/parity.json`.
 
 **DR-53 — Contrast of the unlit statement words (CF-17)**
-- Recommendation: raise the unlit word color so it meets 3:1 for large text, keeping the light-up effect. This is a visual change, so it needs Product Owner approval before it ships.
-- Alternative: keep the approved look; the full statement is available to assistive technology and with reduced motion.
-- Owner: Product Owner. Latest decision point: before the public testnet landing (P3). Status: Open. Phase 1 keeps the approved look for parity.
+- Decision: keep the scroll reveal and raise the unlit word opacity from .16 to .5 (navy on `--ivory`, 3.24:1). The statement is bold and at least 32 px at every breakpoint, so it is large-scale text with a 3:1 requirement; normal text keeps 4.5:1. Lit words stay 15.37:1.
+- Intentional visual difference from the approved HTML: unlit words are darker. The difference only appears while words are unlit, so reduced-motion parity snapshots are unaffected.
+- Owner: Product Owner. Status: Decided (December 10, 2026). Evidence: `apps/web/e2e/contrast.spec.ts`, `apps/web/test-results/contrast.json`.
+
+**DR-54 — Phase 1 copy for the live app entry and live UI states**
+- Decision: "Live vault access isn’t available yet. Try the QEEP demo." with a "Try the demo" action on `/app`; "Coming to testnet." as the availability label; "Switch to {networkName} to continue." for the wrong network; "Syncing. Showing vault data as of block {blockNumber}." for stale data with a known block; "Use your Q-Key on one device at a time." for Q-Key guidance. Fixture-based previews on `/app/states` are labelled "Simulated".
+- Remaining new copy on `/app` and `/app/states` is listed in `apps/web/src/components/live/copy.ts` (`REVIEW`) and in the Phase 1 handoff for review.
+- Scope: Phase 1 copy only. It does not close the Legal review (DR-47).
+- Owner: Product Owner. Status: Decided (December 10, 2026).
 
 ### 10.3 Category C — needs human input
 
@@ -337,7 +344,7 @@ Owners are proposed roles: Product Owner, PM, Head Dev, Lead Engineer, Legal, Op
 | Phase | Status | Notes |
 | --- | --- | --- |
 | P0 | Complete, accepted as the working baseline | Five documents created on branch `phase-0-docs` |
-| P1 | Complete on branch `phase-1-frontend`, awaiting user review, commit, and Product Owner sign-off | Exit ACs have evidence (Playwright, axe, parity, Lighthouse with the production configuration: SEO 100 on `/` and `/how-it-works`). Open human items: DR-52 threshold confirmation, DR-53, approval of (new) copy on `/app`, production domain (DR-48, deferred until purchased), install test on a physical device |
+| P1 | Complete on branch `phase-1-frontend`, awaiting user review and commit | Exit ACs have evidence: Playwright, axe, contrast (DR-53), parity under DR-52 (28 of 28 snapshots at or below 1%), Lighthouse with the production configuration (SEO 100 on `/` and `/how-it-works`). Open human items: review of the remaining new copy (DR-54 list), production domain (DR-48, deferred until purchased), install test on a physical device, Legal review (DR-47) before public testnet |
 | P2 | Not started, not blocked | Needs P1 (or parallel staffing) and DR-23/24/26/27 assumptions; Foundry not required |
 | P3 | Not started | Integration needs P1, P2. Contract workstream needs Foundry and the pre-contract decisions (may start early, DR-10). Deployment needs DR-40, DR-42, DR-51 |
 | P4 | Not started | Needs P3, DR-45..DR-49 |

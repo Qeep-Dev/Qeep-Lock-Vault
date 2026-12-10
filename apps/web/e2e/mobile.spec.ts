@@ -26,5 +26,5 @@ test('demo vault on mobile: sticky top bar and 4-tab bar replace the sidebar', a
 test('/app on mobile shows status and the demo path', async ({ page }) => {
   await page.goto('/app');
   await expect(page.locator('[data-testid="live-status"]')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Open the demo vault' }).first()).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Try the demo' }).first()).toBeVisible();
 });

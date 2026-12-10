@@ -2,22 +2,23 @@
 
 import { useState } from 'react';
 import { TX_STAGES, type TxStage, type ViewerRole } from '@/vault/types';
+import { APPROVED, REVIEW } from './copy';
 
 /*
- * Live UI states as labelled mocks (P1 step 4). Each card shows how a live view will look in one
+ * Live UI states, simulated with fixture data (P1 step 4). Each card shows how a live view will look in one
  * cross-flow state from USER_FLOWS.md section 6. Nothing here connects a wallet, reads a chain,
  * signs, stores a Q-Key, or recovers anything. Copy marked (new) there needs Product Owner approval.
  */
 const EX_VAULT = '0x0000000000000000000000000000000000000001';
 
-function Mock({ children }: { children: React.ReactNode }) {
-  return <span className="mock">Mock state{children ? <> · {children}</> : null}</span>;
+function Simulated({ children }: { children: React.ReactNode }) {
+  return <span className="mock">{REVIEW.simulated}{children ? <> · {children}</> : null}</span>;
 }
 
 function Card({ id, title, xs, children }: { id: string; title: string; xs: string; children: React.ReactNode }) {
   return (
     <section className="state-card" aria-labelledby={id} data-testid={'state-' + id}>
-      <Mock>{xs}</Mock>
+      <Simulated>{xs}</Simulated>
       <h2 id={id}>{title}</h2>
       {children}
     </section>
@@ -57,13 +58,13 @@ export function RoleActions({ role, ready }: { role: ViewerRole; ready: boolean 
   return (
     <ul className="roles" aria-label={'Actions for ' + ROLE_COPY[role]}>
       <li className="role"><div className="role__who"><div><b>You, with your Q-Key</b><p>Cancel while the Drip is running.</p></div></div>
-        <button className="btn btn--line btn--sm" type="button" disabled>{can.cancelQ ? 'Cancel with Q-Key (mock)' : 'Cancel with Q-Key'}</button></li>
+        <button className="btn btn--line btn--sm" type="button" disabled>{can.cancelQ ? 'Cancel with Q-Key (simulated)' : 'Cancel with Q-Key'}</button></li>
       <li className="role"><div className="role__who"><div><b>Cancel-only address</b><p>Only this wallet can cancel from here.</p></div></div>
-        <button className="btn btn--line btn--sm" type="button" disabled>{can.cancelA ? 'Cancel from this address (mock)' : 'Cancel from this address'}</button></li>
+        <button className="btn btn--line btn--sm" type="button" disabled>{can.cancelA ? 'Cancel from this address (simulated)' : 'Cancel from this address'}</button></li>
       <li className="role"><div className="role__who"><div><b>Timekeeper</b><p>Extend once, within the limit.</p></div></div>
-        <button className="btn btn--line btn--sm" type="button" disabled>{can.extend ? 'Extend delay (mock)' : 'Extend delay'}</button></li>
+        <button className="btn btn--line btn--sm" type="button" disabled>{can.extend ? 'Extend delay (simulated)' : 'Extend delay'}</button></li>
       <li className="role"><div className="role__who"><div><b>Anyone</b><p>Execute after the Drip, details fixed.</p></div></div>
-        <button className="btn btn--line btn--sm" type="button" disabled>{can.execute ? 'Execute withdrawal (mock)' : 'Execute withdrawal'}</button></li>
+        <button className="btn btn--line btn--sm" type="button" disabled>{can.execute ? 'Execute withdrawal (simulated)' : 'Execute withdrawal'}</button></li>
     </ul>
   );
 }
@@ -74,15 +75,12 @@ export function LiveStates() {
   return (
     <>
       <div className="banner banner--info" role="note">
-        <p>
-          <b>Every state on this page is a mock.</b> There is no wallet connection, no chain activity, no signing, and no Q-Key
-          storage or recovery in this build.
-        </p>
+        <p>{REVIEW.statesBanner}</p>
       </div>
       <div className="page__grid">
         <Card id="xs01" title="Wrong network" xs="XS-01">
           <p><span className="netchip netchip--bad"><i aria-hidden="true" />Wrong network</span></p>
-          <div className="banner banner--warn" role="status"><p>Switch to Robinhood Chain. Write actions stay disabled until then.</p></div>
+          <div className="banner banner--warn" role="status"><p>{APPROVED.wrongNetwork('Robinhood Chain')}</p></div>
           <button className="btn btn--amber btn--sm" type="button" disabled>Request withdrawal</button>
         </Card>
         <Card id="xs02" title="Signing or wallet rejected" xs="XS-02">
@@ -91,7 +89,7 @@ export function LiveStates() {
           <button className="btn btn--line btn--sm" type="button" disabled>Send again</button>
         </Card>
         <Card id="xs03" title="Stale data" xs="XS-03">
-          <div className="banner" role="status"><p>Syncing. Showing data from block 1,234,567 (example).</p></div>
+          <div className="banner" role="status"><p>{APPROVED.syncing('1,234,567')}</p></div>
           <p className="small">Signing and request status are read from the chain, never from this data.</p>
         </Card>
         <Card id="xs04" title="Pending confirmation" xs="XS-04">
@@ -132,7 +130,7 @@ export function LiveStates() {
         <Card id="restore" title="Restore from Q-Key backup" xs="UF-06">
           <div className="field"><label className="field__label" htmlFor="mockFile">Q-Key backup file</label>
             <input className="input" id="mockFile" type="file" disabled /></div>
-          <p className="small">Use one device to sign. Stop using the Q-Key on any other device.</p>
+          <p className="small">{APPROVED.oneDevice}</p>
         </Card>
         <Card id="roles" title="Role-specific actions" xs="AC-30">
           <div className="formfoot" style={{ marginBottom: 10 }}>
@@ -142,7 +140,7 @@ export function LiveStates() {
               </button>
             ))}
           </div>
-          <p className="small">Connected as: <b>{ROLE_COPY[role]}</b> (mock). The action this role may take is marked; all buttons stay disabled.</p>
+          <p className="small">Connected as: <b>{ROLE_COPY[role]}</b> (simulated). The action this role may take is marked; all buttons stay disabled.</p>
           <RoleActions role={role} ready={role === 'anyone'} />
         </Card>
       </div>
