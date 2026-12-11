@@ -66,7 +66,7 @@ Principles:
 
 ## 4. Contracts
 
-Status note: implemented and tested locally in `contracts/src` (P3 steps 3.1–3.2, December 11, 2026; results in `contracts/README.md`). Behavior that depends on DR-14 (Spill partial failure, asset registry), DR-15 (message format), DR-16 (reserved leaves), DR-21 (effective timing of configuration changes), and DR-22 (cancel-only power over pending changes) remains a proposal until decided in CLAUDE.md section 10. The frontend must not present it as final live behavior. Nothing is deployed to a public network.
+Status note: implemented and tested locally in `contracts/src` (P3 steps 3.1–3.2, December 11, 2026; results in `contracts/README.md`). DR-14 (Spill partial failure and Spill vs pending changes), DR-15 (message format), DR-16 (reserved leaves), DR-21 (hybrid timing of configuration changes), and DR-22 (cancel-only power over pending changes) were decided on December 11, 2026. The asset registry shape (DR-14) remains a proposal until the audit freeze. Nothing is deployed to a public network.
 
 ### 4.1 Contract boundaries
 
