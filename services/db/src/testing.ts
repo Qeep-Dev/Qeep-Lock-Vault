@@ -9,7 +9,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate as pgliteMigrate } from 'drizzle-orm/pglite/migrator';
 import pg from 'pg';
-import { connectPg, type Db, type DbHandle } from './client';
+import { connectPg, sslConfig, type Db, type DbHandle } from './client';
 import { MIGRATIONS_FOLDER, MIGRATIONS_TABLE, RESETTABLE_SCHEMA, assertResettable, migratePg } from './migrate-lib';
 import * as schema from './schema';
 
@@ -31,7 +31,7 @@ export async function createTestDb(): Promise<DbHandle> {
   if (testDatabaseKind() === 'supabase') {
     const url = supabaseUrl();
     assertResettable(TEST_SCHEMA);
-    const admin = new pg.Client({ connectionString: url });
+    const admin = new pg.Client({ connectionString: url, ssl: sslConfig() });
     await admin.connect();
     try {
       await admin.query(`DROP SCHEMA IF EXISTS "${TEST_SCHEMA}" CASCADE`);

@@ -19,7 +19,6 @@ import {
 const CHAIN = INDEXER_CONFIG.chainId;
 const env = readEnv({ API_CHAIN_IDS: `${CHAIN},46630`, API_STALE_AFTER_SECONDS: '30', API_STATUS_MAX_AGE_SECONDS: '60' });
 let h: DbHandle;
-let empty: DbHandle;
 let indexedAt: Date;
 
 beforeAll(async () => {
@@ -29,11 +28,9 @@ beforeAll(async () => {
   indexedAt = new Date(chain.timeOf(chain.headNumber) * 1000);
   // Pretend the indexer just reported (fixture block times are in the past).
   await withTx(h, (tx) => tx.update(tables.indexerStatus).set({ updatedAt: indexedAt }));
-  empty = await createTestDb();
 });
 afterAll(async () => {
   await h?.close();
-  await empty?.close();
 });
 beforeEach(() => resetRateLimits());
 
@@ -63,7 +60,8 @@ describe('GET /api/v1/status', () => {
   });
 
   it('reports unknown freshness for an empty index and 503 without a database', async () => {
-    const r = await body(await handleStatus(get(`/api/v1/status?chainId=${CHAIN}`), {}, deps({ db: empty })));
+    // Chain 46630 is served but has no indexed data (one live test database at a time, DR-30).
+    const r = await body(await handleStatus(get('/api/v1/status?chainId=46630'), {}, deps()));
     expect(r.status).toBe(200);
     expect(r.json.meta).toMatchObject({ freshness: 'unknown', indexedBlock: null, simulated: false });
     const u = await body(await handleStatus(get('/api/v1/status'), {}, deps({ db: null })));

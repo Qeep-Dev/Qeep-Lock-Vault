@@ -4,9 +4,8 @@
  */
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { readFileSync } from 'node:fs';
 import pg from 'pg';
-import { schemaName } from './client';
+import { schemaName, sslConfig } from './client';
 import { confirmationValue, describeTarget } from './target';
 
 const envFile = fileURLToPath(new URL('../../.env.local', import.meta.url));
@@ -17,8 +16,7 @@ if (!url) {
   process.exit(2);
 }
 const t = describeTarget(url);
-const caFile = process.env.DATABASE_SSL_CA_FILE;
-const client = new pg.Client({ connectionString: url, ssl: caFile ? { ca: readFileSync(caFile, 'utf8'), rejectUnauthorized: true } : undefined });
+const client = new pg.Client({ connectionString: url, ssl: sslConfig() });
 await client.connect();
 try {
   await client.query('SET default_transaction_read_only = on');

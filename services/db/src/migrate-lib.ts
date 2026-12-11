@@ -8,12 +8,12 @@ import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate as pgMigrate } from 'drizzle-orm/node-postgres/migrator';
 import pg from 'pg';
-import { schemaName } from './client';
+import { schemaName, sslConfig } from './client';
 
 export const MIGRATIONS_FOLDER = fileURLToPath(new URL('../migrations', import.meta.url));
 export const MIGRATIONS_TABLE = '__qeep_migrations';
 
-export async function migratePg(url: string, schemaOverride?: string, ssl?: pg.ClientConfig['ssl']): Promise<void> {
+export async function migratePg(url: string, schemaOverride?: string, ssl: pg.ClientConfig['ssl'] = sslConfig()): Promise<void> {
   const schema = schemaName(schemaOverride);
   const client = new pg.Client({ connectionString: url, ssl });
   await client.connect();

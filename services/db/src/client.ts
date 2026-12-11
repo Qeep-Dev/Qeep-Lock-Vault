@@ -3,7 +3,9 @@
  * same code works on a direct connection, the Supabase session pooler, the Supabase transaction pooler
  * (where session settings do not persist), and PGlite in tests.
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, isAbsolute, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
@@ -29,11 +31,24 @@ export function schemaName(value: string | undefined = process.env.QEEP_DB_SCHEM
   return s;
 }
 
-/** TLS settings. DATABASE_SSL_CA_FILE points to the provider CA certificate (Supabase: project settings). */
-function sslConfig(): pg.PoolConfig['ssl'] {
-  const caFile = process.env.DATABASE_SSL_CA_FILE;
-  if (caFile) return { ca: readFileSync(caFile, 'utf8'), rejectUnauthorized: true };
-  return undefined;
+/**
+ * TLS settings with certificate verification. The provider CA certificate is public (Supabase:
+ * services/db/certs/supabase-prod-ca-2021.crt). Sources, first match wins:
+ * - DATABASE_SSL_CA: the PEM text itself (for hosts that do not ship repository files, such as Vercel functions);
+ * - DATABASE_SSL_CA_FILE: an absolute path, or a path relative to the repository root.
+ * Without either, the connection string decides (no verification of the server certificate).
+ */
+export function sslConfig(): pg.PoolConfig['ssl'] {
+  const pem = process.env.DATABASE_SSL_CA?.replace(/\\n/g, '\n').trim();
+  if (pem) return { ca: pem, rejectUnauthorized: true };
+  const caFile = process.env.DATABASE_SSL_CA_FILE?.trim();
+  if (!caFile) return undefined;
+  const candidates = isAbsolute(caFile)
+    ? [caFile]
+    : [resolve(dirname(fileURLToPath(import.meta.url)), '../../..', caFile), resolve(process.cwd(), caFile), resolve(process.cwd(), '../..', caFile)];
+  const found = candidates.find((p) => existsSync(p));
+  if (!found) throw new Error(`DATABASE_SSL_CA_FILE not found: ${caFile}`);
+  return { ca: readFileSync(found, 'utf8'), rejectUnauthorized: true };
 }
 
 export function connectPg(url: string, schemaOverride?: string, opts: { max?: number } = {}): DbHandle {

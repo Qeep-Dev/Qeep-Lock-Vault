@@ -54,6 +54,20 @@ async function snapshot(h: DbHandle) {
   );
 }
 
+/**
+ * Indexes a chain into a fresh database, returns its snapshot, and closes it. Tests keep one live test
+ * database at a time because on Supabase every test database is the same schema, qeep_test (DR-30).
+ */
+async function referenceSnapshot(chain: ReturnType<typeof newChain>) {
+  const ref = await createTestDb();
+  try {
+    await new Indexer(ref, chain, INDEXER_CONFIG).runUntilIdle();
+    return await snapshot(ref);
+  } finally {
+    await ref.close();
+  }
+}
+
 const counts = async (h: DbHandle) => {
   const s = await snapshot(h);
   const all = await withTx(h, (tx) => tx.select().from(tables.vaultEvent));
@@ -106,15 +120,13 @@ describe('ingestion of the basic lifecycle', () => {
 
 describe('deduplication and replay', () => {
   it('ignores duplicate logs returned by the source', async () => {
-    const h1 = await db();
+    const expected = await referenceSnapshot(basicLifecycle(newChain()));
     const h2 = await db();
-    const clean = basicLifecycle(newChain());
     const dup = basicLifecycle(newChain());
     dup.duplicateLogs = true;
-    await new Indexer(h1, clean, INDEXER_CONFIG).runUntilIdle();
     const steps = await new Indexer(h2, dup, INDEXER_CONFIG).runUntilIdle();
     expect(steps.reduce((n, s) => n + (s.kind === 'batch' ? s.duplicates : 0), 0)).toBeGreaterThan(0);
-    expect(await snapshot(h2)).toEqual(await snapshot(h1));
+    expect(await snapshot(h2)).toEqual(expected);
   });
 
   it('replaying an already indexed range adds no rows and changes no derived state', async () => {
@@ -141,10 +153,9 @@ describe('deduplication and replay', () => {
 
 describe('interrupted writes and restarts', () => {
   it('rolls back a failed batch completely, keeps the checkpoint behind, and retries cleanly', async () => {
-    const reference = await db();
-    const h = await db();
     const chain = basicLifecycle(newChain());
-    await new Indexer(reference, chain, { ...INDEXER_CONFIG, batchSize: 6 }).runUntilIdle();
+    const expected = await referenceSnapshot(chain);
+    const h = await db();
 
     let fail = 2; // Fail the second batch after its events were written.
     let batch = 0;
@@ -165,14 +176,13 @@ describe('interrupted writes and restarts', () => {
 
     fail = -1;
     await ix.runUntilIdle();
-    expect(await snapshot(h)).toEqual(await snapshot(reference));
+    expect(await snapshot(h)).toEqual(expected);
   });
 
   it('resumes from the checkpoint after a restart without re-reading earlier blocks', async () => {
-    const reference = await db();
-    const h = await db();
     const chain = basicLifecycle(newChain());
-    await new Indexer(reference, chain, INDEXER_CONFIG).runUntilIdle();
+    const expected = await referenceSnapshot(chain);
+    const h = await db();
 
     const first = new Indexer(h, chain, { ...INDEXER_CONFIG, batchSize: 5 });
     await first.runOnce();
@@ -190,7 +200,7 @@ describe('interrupted writes and restarts', () => {
     const restarted = new Indexer(h, spy, { ...INDEXER_CONFIG, batchSize: 5 });
     await restarted.runUntilIdle();
     expect(Math.min(...fetched)).toBe(11);
-    expect(await snapshot(h)).toEqual(await snapshot(reference));
+    expect(await snapshot(h)).toEqual(expected);
   });
 
   it('a source failure leaves no partial state and the next run succeeds', async () => {
@@ -285,8 +295,9 @@ describe('reorgs (AC-36, fixture part)', () => {
   }
 
   it('after a depth-5 reorg the read model equals a from-scratch index of the new canonical chain', async () => {
+    const { original, branch, base } = forkedChains();
+    const expected = await referenceSnapshot(branch(base()));
     const h = await db();
-    const { original, branch } = forkedChains();
     const ix = new Indexer(h, original, { ...INDEXER_CONFIG, batchSize: 3 });
     await ix.runUntilIdle();
     expect((await snapshot(h)).requests.find((r) => r.requestId === '3' && r.vault === VAULT_A)?.closedVia).toBe('spill');
@@ -298,11 +309,8 @@ describe('reorgs (AC-36, fixture part)', () => {
     const reorg = steps.find((s) => s.kind === 'reorg');
     expect(reorg).toMatchObject({ kind: 'reorg', ancestor: 9 });
 
-    const fresh = await db();
-    const { base, branch: mkBranch } = forkedChains();
-    await new Indexer(fresh, mkBranch(base()), INDEXER_CONFIG).runUntilIdle();
     const afterReorg = await snapshot(h);
-    expect(afterReorg).toEqual(await snapshot(fresh));
+    expect(afterReorg).toEqual(expected);
 
     const r3 = afterReorg.requests.find((r) => r.requestId === '3' && r.vault === VAULT_A)!;
     expect(r3).toMatchObject({ status: 'cancelled', closedVia: 'qkey', toAddr: DEST_2 });
