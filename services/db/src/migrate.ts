@@ -28,7 +28,5 @@ if (target.pooler === 'transaction') {
   process.exit(2);
 }
 const schema = schemaName();
-const { readFileSync } = await import('node:fs');
-const caFile = process.env.DATABASE_SSL_CA_FILE;
-await migratePg(url, schema, caFile ? { ca: readFileSync(caFile, 'utf8'), rejectUnauthorized: true } : undefined);
+await migratePg(url, schema);
 console.log(`Migrations applied to schema "${schema}" on ${target.host} (${target.supabaseRef ?? 'non-Supabase'}).`);
