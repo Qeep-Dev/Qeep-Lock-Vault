@@ -1,0 +1,1512 @@
+{
+  "id": "155a8194-0401-4709-af41-d2b781f4a49a",
+  "prevId": "00000000-0000-0000-0000-000000000000",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.indexed_block": {
+      "name": "indexed_block",
+      "schema": "",
+      "columns": {
+        "chain_id": {
+          "name": "chain_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "number": {
+          "name": "number",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "hash": {
+          "name": "hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "parent_hash": {
+          "name": "parent_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "timestamp": {
+          "name": "timestamp",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "indexed_block_chain_id_number_pk": {
+          "name": "indexed_block_chain_id_number_pk",
+          "columns": [
+            "chain_id",
+            "number"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "indexed_block_hash_hash": {
+          "name": "indexed_block_hash_hash",
+          "value": "\"hash\" ~ '^0x[0-9a-f]{64}$'"
+        },
+        "indexed_block_parent_hash_hash": {
+          "name": "indexed_block_parent_hash_hash",
+          "value": "\"parent_hash\" ~ '^0x[0-9a-f]{64}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.indexer_checkpoint": {
+      "name": "indexer_checkpoint",
+      "schema": "",
+      "columns": {
+        "chain_id": {
+          "name": "chain_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "stream": {
+          "name": "stream",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "block_number": {
+          "name": "block_number",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "block_hash": {
+          "name": "block_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "indexer_checkpoint_chain_id_stream_pk": {
+          "name": "indexer_checkpoint_chain_id_stream_pk",
+          "columns": [
+            "chain_id",
+            "stream"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "indexer_checkpoint_block_hash_hash": {
+          "name": "indexer_checkpoint_block_hash_hash",
+          "value": "\"block_hash\" ~ '^0x[0-9a-f]{64}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.indexer_status": {
+      "name": "indexer_status",
+      "schema": "",
+      "columns": {
+        "chain_id": {
+          "name": "chain_id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "source_kind": {
+          "name": "source_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "head_block": {
+          "name": "head_block",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "safe_block": {
+          "name": "safe_block",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "indexed_block": {
+          "name": "indexed_block",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "indexed_block_hash": {
+          "name": "indexed_block_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "indexed_block_time": {
+          "name": "indexed_block_time",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "indexer_status_source_kind_enum": {
+          "name": "indexer_status_source_kind_enum",
+          "value": "\"source_kind\" IN ('fixture', 'rpc')"
+        },
+        "indexer_status_indexed_block_hash_hash": {
+          "name": "indexer_status_indexed_block_hash_hash",
+          "value": "\"indexed_block_hash\" IS NULL OR \"indexed_block_hash\" ~ '^0x[0-9a-f]{64}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.notification_outbox": {
+      "name": "notification_outbox",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigserial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "subscription_id": {
+          "name": "subscription_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "chain_id": {
+          "name": "chain_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "vault": {
+          "name": "vault",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "request_id": {
+          "name": "request_id",
+          "type": "numeric(78, 0)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "event_key": {
+          "name": "event_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "payload": {
+          "name": "payload",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "attempts": {
+          "name": "attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "next_attempt_at": {
+          "name": "next_attempt_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "locked_until": {
+          "name": "locked_until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_error": {
+          "name": "last_error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "skip_reason": {
+          "name": "skip_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "sent_at": {
+          "name": "sent_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "notification_outbox_due_idx": {
+          "name": "notification_outbox_due_idx",
+          "columns": [
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "next_attempt_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "notification_outbox_subscription_id_notification_subscription_id_fk": {
+          "name": "notification_outbox_subscription_id_notification_subscription_id_fk",
+          "tableFrom": "notification_outbox",
+          "tableTo": "notification_subscription",
+          "columnsFrom": [
+            "subscription_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "notification_outbox_dedup": {
+          "name": "notification_outbox_dedup",
+          "nullsNotDistinct": false,
+          "columns": [
+            "subscription_id",
+            "event_key"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "notification_outbox_status_enum": {
+          "name": "notification_outbox_status_enum",
+          "value": "\"status\" IN ('queued', 'sending', 'sent', 'skipped', 'dropped')"
+        },
+        "notification_outbox_vault_addr": {
+          "name": "notification_outbox_vault_addr",
+          "value": "\"vault\" ~ '^0x[0-9a-f]{40}$'"
+        },
+        "notification_outbox_attempts_nonneg": {
+          "name": "notification_outbox_attempts_nonneg",
+          "value": "\"attempts\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.notification_subscription": {
+      "name": "notification_subscription",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "chain_id": {
+          "name": "chain_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "vault": {
+          "name": "vault",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "channel": {
+          "name": "channel",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "target_ciphertext": {
+          "name": "target_ciphertext",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "target_key_id": {
+          "name": "target_key_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "start_token_hash": {
+          "name": "start_token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "start_token_expires_at": {
+          "name": "start_token_expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "management_token_hash": {
+          "name": "management_token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "rules": {
+          "name": "rules",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "verified_at": {
+          "name": "verified_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "notification_subscription_vault_idx": {
+          "name": "notification_subscription_vault_idx",
+          "columns": [
+            {
+              "expression": "chain_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "vault",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "notification_subscription_start_token_hash_unique": {
+          "name": "notification_subscription_start_token_hash_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "start_token_hash"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "notification_subscription_channel_enum": {
+          "name": "notification_subscription_channel_enum",
+          "value": "\"channel\" IN ('telegram', 'email', 'test')"
+        },
+        "notification_subscription_vault_addr": {
+          "name": "notification_subscription_vault_addr",
+          "value": "\"vault\" ~ '^0x[0-9a-f]{40}$'"
+        },
+        "notification_subscription_target_after_verify": {
+          "name": "notification_subscription_target_after_verify",
+          "value": "\"target_ciphertext\" IS NULL OR \"verified_at\" IS NOT NULL"
+        },
+        "notification_subscription_deleted_no_target": {
+          "name": "notification_subscription_deleted_no_target",
+          "value": "\"deleted_at\" IS NULL OR \"target_ciphertext\" IS NULL"
+        },
+        "notification_subscription_target_key": {
+          "name": "notification_subscription_target_key",
+          "value": "(\"target_ciphertext\" IS NULL) = (\"target_key_id\" IS NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.pending_change": {
+      "name": "pending_change",
+      "schema": "",
+      "columns": {
+        "chain_id": {
+          "name": "chain_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "vault": {
+          "name": "vault",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "data": {
+          "name": "data",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "effective_at": {
+          "name": "effective_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "queued_block": {
+          "name": "queued_block",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "queued_tx": {
+          "name": "queued_tx",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "queued_log_index": {
+          "name": "queued_log_index",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "closed_by": {
+          "name": "closed_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "closed_tx": {
+          "name": "closed_tx",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "pending_change_vault_idx": {
+          "name": "pending_change_vault_idx",
+          "columns": [
+            {
+              "expression": "chain_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "vault",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "kind",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "pending_change_chain_id_vault_queued_tx_queued_log_index_pk": {
+          "name": "pending_change_chain_id_vault_queued_tx_queued_log_index_pk",
+          "columns": [
+            "chain_id",
+            "vault",
+            "queued_tx",
+            "queued_log_index"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "pending_change_kind_enum": {
+          "name": "pending_change_kind_enum",
+          "value": "\"kind\" IN ('BACKUP', 'ROOT', 'TK_ADD', 'TK_REMOVE', 'CANCEL_ADDR', 'ASSET_REMOVE')"
+        },
+        "pending_change_status_enum": {
+          "name": "pending_change_status_enum",
+          "value": "\"status\" IN ('pending', 'cancelled', 'applied')"
+        },
+        "pending_change_vault_addr": {
+          "name": "pending_change_vault_addr",
+          "value": "\"vault\" ~ '^0x[0-9a-f]{40}$'"
+        },
+        "pending_change_closed_by_addr": {
+          "name": "pending_change_closed_by_addr",
+          "value": "\"closed_by\" IS NULL OR \"closed_by\" ~ '^0x[0-9a-f]{40}$'"
+        },
+        "pending_change_queued_tx_hash": {
+          "name": "pending_change_queued_tx_hash",
+          "value": "\"queued_tx\" ~ '^0x[0-9a-f]{64}$'"
+        },
+        "pending_change_closed_tx_hash": {
+          "name": "pending_change_closed_tx_hash",
+          "value": "\"closed_tx\" IS NULL OR \"closed_tx\" ~ '^0x[0-9a-f]{64}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.timekeeper_action": {
+      "name": "timekeeper_action",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigserial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "chain_id": {
+          "name": "chain_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "vault": {
+          "name": "vault",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "request_id": {
+          "name": "request_id",
+          "type": "numeric(78, 0)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "rule": {
+          "name": "rule",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "bot_address": {
+          "name": "bot_address",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "event_key": {
+          "name": "event_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tx_hash": {
+          "name": "tx_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "attempts": {
+          "name": "attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "timekeeper_action_once": {
+          "name": "timekeeper_action_once",
+          "nullsNotDistinct": false,
+          "columns": [
+            "chain_id",
+            "vault",
+            "request_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "timekeeper_action_status_enum": {
+          "name": "timekeeper_action_status_enum",
+          "value": "\"status\" IN ('intent_recorded', 'sent', 'failed')"
+        },
+        "timekeeper_action_vault_addr": {
+          "name": "timekeeper_action_vault_addr",
+          "value": "\"vault\" ~ '^0x[0-9a-f]{40}$'"
+        },
+        "timekeeper_action_bot_address_addr": {
+          "name": "timekeeper_action_bot_address_addr",
+          "value": "\"bot_address\" ~ '^0x[0-9a-f]{40}$'"
+        },
+        "timekeeper_action_tx_hash_hash": {
+          "name": "timekeeper_action_tx_hash_hash",
+          "value": "\"tx_hash\" IS NULL OR \"tx_hash\" ~ '^0x[0-9a-f]{64}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.vault": {
+      "name": "vault",
+      "schema": "",
+      "columns": {
+        "chain_id": {
+          "name": "chain_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "address": {
+          "name": "address",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "factory": {
+          "name": "factory",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "root": {
+          "name": "root",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "creator": {
+          "name": "creator",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "backup": {
+          "name": "backup",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cancel_addr": {
+          "name": "cancel_addr",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "default_drip_s": {
+          "name": "default_drip_s",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "key_epoch": {
+          "name": "key_epoch",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "request_epoch": {
+          "name": "request_epoch",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "leaves_used": {
+          "name": "leaves_used",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "created_block": {
+          "name": "created_block",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_tx": {
+          "name": "created_tx",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_block": {
+          "name": "updated_block",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "vault_root_idx": {
+          "name": "vault_root_idx",
+          "columns": [
+            {
+              "expression": "chain_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "root",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "vault_chain_id_address_pk": {
+          "name": "vault_chain_id_address_pk",
+          "columns": [
+            "chain_id",
+            "address"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "vault_address_addr": {
+          "name": "vault_address_addr",
+          "value": "\"address\" ~ '^0x[0-9a-f]{40}$'"
+        },
+        "vault_factory_addr": {
+          "name": "vault_factory_addr",
+          "value": "\"factory\" ~ '^0x[0-9a-f]{40}$'"
+        },
+        "vault_root_hash": {
+          "name": "vault_root_hash",
+          "value": "\"root\" ~ '^0x[0-9a-f]{64}$'"
+        },
+        "vault_creator_addr": {
+          "name": "vault_creator_addr",
+          "value": "\"creator\" ~ '^0x[0-9a-f]{40}$'"
+        },
+        "vault_backup_addr": {
+          "name": "vault_backup_addr",
+          "value": "\"backup\" ~ '^0x[0-9a-f]{40}$'"
+        },
+        "vault_cancel_addr_addr": {
+          "name": "vault_cancel_addr_addr",
+          "value": "\"cancel_addr\" IS NULL OR \"cancel_addr\" ~ '^0x[0-9a-f]{40}$'"
+        },
+        "vault_created_tx_hash": {
+          "name": "vault_created_tx_hash",
+          "value": "\"created_tx\" ~ '^0x[0-9a-f]{64}$'"
+        },
+        "vault_default_drip_pos": {
+          "name": "vault_default_drip_pos",
+          "value": "\"default_drip_s\" > 0"
+        },
+        "vault_leaves_used_range": {
+          "name": "vault_leaves_used_range",
+          "value": "\"leaves_used\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.vault_event": {
+      "name": "vault_event",
+      "schema": "",
+      "columns": {
+        "seq": {
+          "name": "seq",
+          "type": "bigserial",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "chain_id": {
+          "name": "chain_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "stream": {
+          "name": "stream",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "block_number": {
+          "name": "block_number",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "block_hash": {
+          "name": "block_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "block_time": {
+          "name": "block_time",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tx_hash": {
+          "name": "tx_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "log_index": {
+          "name": "log_index",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "address": {
+          "name": "address",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "vault": {
+          "name": "vault",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "args": {
+          "name": "args",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "removed": {
+          "name": "removed",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        }
+      },
+      "indexes": {
+        "vault_event_vault_order_idx": {
+          "name": "vault_event_vault_order_idx",
+          "columns": [
+            {
+              "expression": "chain_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "vault",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "block_number",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "log_index",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "vault_event_block_idx": {
+          "name": "vault_event_block_idx",
+          "columns": [
+            {
+              "expression": "chain_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "block_number",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "vault_event_name_seq_idx": {
+          "name": "vault_event_name_seq_idx",
+          "columns": [
+            {
+              "expression": "chain_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "name",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "seq",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "vault_event_chain_id_tx_hash_log_index_pk": {
+          "name": "vault_event_chain_id_tx_hash_log_index_pk",
+          "columns": [
+            "chain_id",
+            "tx_hash",
+            "log_index"
+          ]
+        }
+      },
+      "uniqueConstraints": {
+        "vault_event_seq_unique": {
+          "name": "vault_event_seq_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "seq"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "vault_event_stream_enum": {
+          "name": "vault_event_stream_enum",
+          "value": "\"stream\" IN ('factory', 'vaults', 'erc20_in')"
+        },
+        "vault_event_block_hash_hash": {
+          "name": "vault_event_block_hash_hash",
+          "value": "\"block_hash\" ~ '^0x[0-9a-f]{64}$'"
+        },
+        "vault_event_tx_hash_hash": {
+          "name": "vault_event_tx_hash_hash",
+          "value": "\"tx_hash\" ~ '^0x[0-9a-f]{64}$'"
+        },
+        "vault_event_address_addr": {
+          "name": "vault_event_address_addr",
+          "value": "\"address\" ~ '^0x[0-9a-f]{40}$'"
+        },
+        "vault_event_vault_addr": {
+          "name": "vault_event_vault_addr",
+          "value": "\"vault\" ~ '^0x[0-9a-f]{40}$'"
+        },
+        "vault_event_log_index_nonneg": {
+          "name": "vault_event_log_index_nonneg",
+          "value": "\"log_index\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.vault_timekeeper": {
+      "name": "vault_timekeeper",
+      "schema": "",
+      "columns": {
+        "chain_id": {
+          "name": "chain_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "vault": {
+          "name": "vault",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "address": {
+          "name": "address",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "active": {
+          "name": "active",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_block": {
+          "name": "updated_block",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "vault_timekeeper_chain_id_vault_address_pk": {
+          "name": "vault_timekeeper_chain_id_vault_address_pk",
+          "columns": [
+            "chain_id",
+            "vault",
+            "address"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "vault_timekeeper_vault_addr": {
+          "name": "vault_timekeeper_vault_addr",
+          "value": "\"vault\" ~ '^0x[0-9a-f]{40}$'"
+        },
+        "vault_timekeeper_address_addr": {
+          "name": "vault_timekeeper_address_addr",
+          "value": "\"address\" ~ '^0x[0-9a-f]{40}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.withdrawal_request": {
+      "name": "withdrawal_request",
+      "schema": "",
+      "columns": {
+        "chain_id": {
+          "name": "chain_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "vault": {
+          "name": "vault",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "request_id": {
+          "name": "request_id",
+          "type": "numeric(78, 0)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "asset": {
+          "name": "asset",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "to_addr": {
+          "name": "to_addr",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount": {
+          "name": "amount",
+          "type": "numeric(78, 0)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "execute_after": {
+          "name": "execute_after",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "epoch": {
+          "name": "epoch",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "extension_count": {
+          "name": "extension_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "flagged_by": {
+          "name": "flagged_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "closed_by": {
+          "name": "closed_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "closed_via": {
+          "name": "closed_via",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "amount_sent": {
+          "name": "amount_sent",
+          "type": "numeric(78, 0)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_block": {
+          "name": "created_block",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_log_index": {
+          "name": "created_log_index",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_tx": {
+          "name": "created_tx",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "closed_tx": {
+          "name": "closed_tx",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_block": {
+          "name": "updated_block",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "withdrawal_request_order_idx": {
+          "name": "withdrawal_request_order_idx",
+          "columns": [
+            {
+              "expression": "chain_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "vault",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_block",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_log_index",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "withdrawal_request_dest_idx": {
+          "name": "withdrawal_request_dest_idx",
+          "columns": [
+            {
+              "expression": "chain_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "vault",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "to_addr",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "withdrawal_request_chain_id_vault_request_id_pk": {
+          "name": "withdrawal_request_chain_id_vault_request_id_pk",
+          "columns": [
+            "chain_id",
+            "vault",
+            "request_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "withdrawal_request_status_enum": {
+          "name": "withdrawal_request_status_enum",
+          "value": "\"status\" IN ('pending', 'cancelled', 'executed')"
+        },
+        "withdrawal_request_closed_via_enum": {
+          "name": "withdrawal_request_closed_via_enum",
+          "value": "\"closed_via\" IS NULL OR \"closed_via\" IN ('qkey', 'cancel_addr', 'spill', 'execute')"
+        },
+        "withdrawal_request_vault_addr": {
+          "name": "withdrawal_request_vault_addr",
+          "value": "\"vault\" ~ '^0x[0-9a-f]{40}$'"
+        },
+        "withdrawal_request_asset_addr": {
+          "name": "withdrawal_request_asset_addr",
+          "value": "\"asset\" ~ '^0x[0-9a-f]{40}$'"
+        },
+        "withdrawal_request_to_addr_addr": {
+          "name": "withdrawal_request_to_addr_addr",
+          "value": "\"to_addr\" ~ '^0x[0-9a-f]{40}$'"
+        },
+        "withdrawal_request_flagged_by_addr": {
+          "name": "withdrawal_request_flagged_by_addr",
+          "value": "\"flagged_by\" IS NULL OR \"flagged_by\" ~ '^0x[0-9a-f]{40}$'"
+        },
+        "withdrawal_request_closed_by_addr": {
+          "name": "withdrawal_request_closed_by_addr",
+          "value": "\"closed_by\" IS NULL OR \"closed_by\" ~ '^0x[0-9a-f]{40}$'"
+        },
+        "withdrawal_request_created_tx_hash": {
+          "name": "withdrawal_request_created_tx_hash",
+          "value": "\"created_tx\" ~ '^0x[0-9a-f]{64}$'"
+        },
+        "withdrawal_request_closed_tx_hash": {
+          "name": "withdrawal_request_closed_tx_hash",
+          "value": "\"closed_tx\" IS NULL OR \"closed_tx\" ~ '^0x[0-9a-f]{64}$'"
+        },
+        "withdrawal_request_amount_nonneg": {
+          "name": "withdrawal_request_amount_nonneg",
+          "value": "\"amount\" >= 0 AND \"request_id\" >= 0"
+        },
+        "withdrawal_request_amount_sent_nonneg": {
+          "name": "withdrawal_request_amount_sent_nonneg",
+          "value": "\"amount_sent\" IS NULL OR \"amount_sent\" >= 0"
+        },
+        "withdrawal_request_closed_consistent": {
+          "name": "withdrawal_request_closed_consistent",
+          "value": "(\"status\" = 'pending') = (\"closed_via\" IS NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.worker_cursor": {
+      "name": "worker_cursor",
+      "schema": "",
+      "columns": {
+        "worker": {
+          "name": "worker",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "chain_id": {
+          "name": "chain_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "last_seq": {
+          "name": "last_seq",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "worker_cursor_worker_chain_id_pk": {
+          "name": "worker_cursor_worker_chain_id_pk",
+          "columns": [
+            "worker",
+            "chain_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

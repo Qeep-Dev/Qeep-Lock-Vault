@@ -1,0 +1,26 @@
+{
+  "name": "@qeep/timekeeper",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "run": "tsx src/cli.ts",
+    "lint": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@qeep/db": "workspace:*",
+    "drizzle-orm": "0.45.4"
+  },
+  "devDependencies": {
+    "@qeep/indexer": "workspace:*",
+    "@types/node": "^22",
+    "tsx": "4.23.15",
+    "typescript": "~6.0",
+    "vitest": "3.2.7"
+  }
+}
