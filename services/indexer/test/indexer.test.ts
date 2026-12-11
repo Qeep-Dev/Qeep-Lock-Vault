@@ -1,4 +1,4 @@
-import { tables, withTx, type DbHandle } from '@qeep/db';
+import { getVault, tables, withTx, type DbHandle } from '@qeep/db';
 import { createTestDb } from '@qeep/db/testing';
 import { asc, eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -115,6 +115,21 @@ describe('ingestion of the basic lifecycle', () => {
     await new Indexer(h, chain, INDEXER_CONFIG).runUntilIdle();
     const s = await snapshot(h);
     expect(s.timekeepers.find((t) => t.address === TK_NEW)).toMatchObject({ active: true, vault: VAULT_A });
+  });
+
+  it('the vault view applies a due change before ChangeApplied is emitted (DR-21 lazy application)', async () => {
+    const h = await db();
+    const chain = basicLifecycle(newChain(), 0);
+    await new Indexer(h, chain, INDEXER_CONFIG).runUntilIdle();
+    const effectiveAt = (chain.timeOf(9) + 3600) * 1000;
+    const before = await withTx(h, (tx) => getVault(tx, chain.chainId, VAULT_A, new Date(effectiveAt - 1000)), { readOnly: true });
+    const after = await withTx(h, (tx) => getVault(tx, chain.chainId, VAULT_A, new Date(effectiveAt)), { readOnly: true });
+    expect(before!.timekeepers).not.toContain(TK_NEW);
+    expect(before!.appliedDueChanges).toEqual([]);
+    expect(after!.timekeepers).toContain(TK_NEW);
+    expect(after!.appliedDueChanges).toEqual(['TK_ADD']);
+    expect(after!.pendingChanges).toBe(before!.pendingChanges - 1);
+    expect(after!.backup).toBe(BACKUP_2); // already applied through ChangeApplied
   });
 });
 

@@ -66,7 +66,7 @@ Principles:
 
 ## 4. Contracts
 
-Status note: this section is a draft for the P3 contract workstream. Behavior that depends on DR-14 (Spill partial failure, asset registry), DR-15 (message format), DR-16 (reserved leaves), DR-21 (effective timing of configuration changes), and DR-22 (cancel-only power over pending changes) is a proposal until decided in CLAUDE.md section 10. The frontend must not present it as final live behavior.
+Status note: implemented and tested locally in `contracts/src` (P3 steps 3.1–3.2, December 11, 2026; results in `contracts/README.md`). Behavior that depends on DR-14 (Spill partial failure, asset registry), DR-15 (message format), DR-16 (reserved leaves), DR-21 (effective timing of configuration changes), and DR-22 (cancel-only power over pending changes) remains a proposal until decided in CLAUDE.md section 10. The frontend must not present it as final live behavior. Nothing is deployed to a public network.
 
 ### 4.1 Contract boundaries
 
@@ -78,7 +78,7 @@ Dependencies: OpenZeppelin `Clones`, `SafeERC20`, `ReentrancyGuard` (versions pi
 
 ### 4.2 Constants
 
-`TREE_HEIGHT = 10`, `LEAVES = 1024`, `WOTS_W = 16`, `WOTS_LEN = 67`, `MIN_DRIP = 1 hours`, `MAX_DELAY = 7 days`, `MAX_TIMEKEEPERS = 3`, `TK_MAX_EXT = 8 hours`, `MAX_ASSETS = 16`, `RESERVED_LEAVES = 8`, `SPILL_TRANSFER_GAS = 100_000` (Assumed, measured in P3).
+`TREE_HEIGHT = 10`, `LEAVES = 1024`, `WOTS_W = 16`, `WOTS_LEN = 67`, `MIN_DRIP = 1 hours`, `MAX_DELAY = 7 days`, `MAX_TIMEKEEPERS = 3`, `TK_MAX_EXT = 8 hours`, `MAX_ASSETS = 16` (ETH included), `RESERVED_LEAVES = 8`, `SPILL_TRANSFER_GAS = 100_000` (Assumed; Spill keeps about 233,000 gas in reserve before each asset). Source: `contracts/src/QTypes.sol`, mirrored in `packages/sdk/src/constants.ts`.
 
 ### 4.3 Interface (draft)
 
@@ -102,16 +102,23 @@ function addAsset(address token, QSig calldata q) external;
 
 // QVault: role actions (ECDSA sender, limited power)
 function cancelByAddress(uint256 requestId) external;          // cancel-only address
-function cancelChangeByAddress(uint8 kind) external;           // cancel-only address (DR-22)
+function cancelChangeByAddress(uint8 kind) external;           // cancel-only address, every kind except CANCEL_ADDR (DR-22)
 function flag(uint256 requestId, uint64 extension) external;   // Timekeeper (DR-13)
 function execute(uint256 requestId) external;                  // anyone, after executeAfter
+function applyDueChanges() external;                           // anyone; writes due changes, emits ChangeApplied (DR-21)
 
-// Views
-function currentConfig() external view returns (Config memory);  // lazily applies due changes (DR-21, proposal: timing mechanism open)
+// Views (effective values: due changes already applied)
+function currentConfig() external view returns (Config memory);
+function actionContext() external view returns (uint256 chainId, address vault, uint64 nonce, uint64 requestEpoch, uint64 keyEpoch);
 function isLeafUsed(uint32 leafIndex) external view returns (bool);
+function leafBitmap(uint256 word) external view returns (uint256); // words 0..3 of the effective key epoch
 function request(uint256 requestId) external view returns (Request memory);
+function pendingChange(uint8 kind) external view returns (uint64 effectiveAt, bytes memory data);
 function nonce() external view returns (uint64);
+function hashAction(Action calldata a) external pure returns (bytes32);
 ```
+
+Change payloads: `abi.encode(address)` for every kind except `ROOT`, which is `abi.encode(bytes32 root, bytes32 pubSeed)`. Request ids are sequential per vault starting at 1. Factory owner functions: `setBetaGate`, `setAllowed`, `setBetaCap`, `setDefaultAssets` (new vaults only; `Ownable2Step`).
 
 `asset = address(0)` means ETH. Change `kind`: `BACKUP`, `ROOT`, `TK_ADD`, `TK_REMOVE`, `CANCEL_ADDR`, `ASSET_REMOVE`.
 
@@ -119,7 +126,7 @@ function nonce() external view returns (uint64);
 
 | Contract | Event |
 | --- | --- |
-| Factory | `VaultCreated(address indexed vault, bytes32 indexed root, address indexed creator, address backup, address cancelAddr, uint64 defaultDrip, address[] timekeepers)` |
+| Factory | `VaultCreated(address indexed vault, bytes32 indexed root, address indexed creator, address backup, address cancelAddr, uint64 defaultDrip, address[] timekeepers, bytes32 pubSeed)` (`pubSeed` added in P3) |
 | Vault | `EthReceived(address indexed from, uint256 amount)` |
 | Vault | `LeafUsed(uint32 indexed leafIndex, uint64 keyEpoch, uint8 action, uint64 nonce)` |
 | Vault | `WithdrawRequested(uint256 indexed requestId, address indexed asset, address indexed to, uint256 amount, uint64 executeAfter, uint64 epoch)` |
@@ -155,12 +162,14 @@ Values that do not apply to an action are zero. The contract rejects the signatu
 ### 4.6 WOTS+ and Merkle verification
 
 1. Split the 32-byte digest into 64 base-16 digits and append a 3-digit checksum (`len = 67`).
-2. For each chain `i`, continue `sig[i]` for `15 − digit[i]` steps with `F(pubSeed, adrs(keyEpoch, leaf, i, step), x)`.
-3. Leaf = `keccak256(pubSeed ‖ leafAdrs ‖ pk_0 … pk_66)`.
-4. Climb 10 levels using `proof` and the bits of `leafIndex`; compare with the active root.
-5. Mark the bitmap; reject when already used (AC-07). For `leafIndex ≥ LEAVES − RESERVED_LEAVES`, only `SPILL`, `CANCEL`, and `QUEUE_CHANGE(ROOT)` are accepted (DR-16).
+2. For each chain `i`, continue `sig[i]` for `15 − digit[i]` steps with `F(x) = keccak256(pubSeed ‖ adrs ‖ x)`, `adrs = uint32 0 ‖ uint32 leaf ‖ uint32 i ‖ uint32 step ‖ 16 zero bytes`. The key epoch is not in `adrs` (it is in the signed digest; DR-15 refinement).
+3. Leaf = `keccak256(pubSeed ‖ adrs(1, leaf, 0, 0) ‖ pk_0 … pk_66)`.
+4. Climb 10 levels using `proof` and the bits of `leafIndex`: node = `keccak256(pubSeed ‖ adrs(2, parentIndex, parentLevel, 0) ‖ left ‖ right)`; compare with the active root.
+5. Mark the bitmap; reject when already used (AC-07). For `leafIndex ≥ LEAVES − RESERVED_LEAVES`, only `SPILL`, `CANCEL`, `CANCEL_CHANGE`, and `QUEUE_CHANGE(ROOT)` are accepted (DR-16).
 
-Calldata size per Q-Key action: 67×32 + 10×32 + overhead ≈ 2.5 KB. The Orbit L1 data cost is measured in P3 (AC-37).
+Derivation of secret values (SDK only): `pubSeed = keccak256("QEEP.pubSeed" ‖ seed)`, `sk(leaf, i) = keccak256("QEEP.sk" ‖ seed ‖ uint32 leaf ‖ uint32 i)`. Shared vectors: `packages/sdk/test-vectors` (public test seeds), verified by both Vitest and `contracts/test/Vectors.t.sol`.
+
+Calldata size per Q-Key action: 2,532 bytes for `spill`, 2,660 bytes for `requestWithdraw` (measured). Local execution gas is in `contracts/README.md`; the Orbit L1 data cost is measured on 46630 in step 3.5 (AC-37).
 
 ### 4.7 One-time key lifecycle
 
@@ -180,7 +189,7 @@ unused ──reserve (SDK journal, before broadcast)──► reserved ──tx 
 - **Root rotation:** the owner generates a new seed, downloads a new Q-Key backup, and calls `queueChange(ROOT, abi.encode(newRoot, newPubSeed))`. After `MAX_DELAY`, `keyEpoch` increments, the new bitmap is empty, and old leaves are no longer valid. Reserved leaves keep rotation possible when keys run low.
 - **Stolen Q-Key:** the owner immediately Spills to the pre-set Backup address, or cancels the attacker's requests and changes (Q-Key or cancel-only). An attacker who changes the Backup address must wait 7 days, during which the owner can Spill or cancel the change (DR-22).
 - **Stolen wallet EOA:** no impact on the vault (AC-04).
-- **Stolen cancel-only address:** the attacker can only cancel (griefing); the owner replaces the cancel-only address through `MAX_DELAY`.
+- **Stolen cancel-only address:** the attacker can only cancel (griefing); the owner replaces the cancel-only address through `MAX_DELAY`. The cancel-only address cannot cancel that replacement (DR-22 safeguard).
 - **Malicious Timekeeper:** at most +8 hours per request; the owner removes it through `MAX_DELAY`.
 - **Q-Key lost without a backup:** funds cannot be moved. Mitigation: a mandatory backup during setup (AC-09). Social recovery is deferred (DR-66).
 
@@ -266,7 +275,9 @@ Implementation: `services/indexer` (`Indexer` in `src/ingest.ts`, reducer in `sr
 
 ### 8.1 Interfaces Phase 3 must reconcile with the compiled ABI
 
-Every item below is provisional (DR-29) and is covered by fixture tests that must be re-run after the swap:
+**Status (P3 step 3.4, December 11, 2026):** items 1–6 reconciled. The indexer reads the compiled ABI from `@qeep/abi` (DR-37); `services/indexer/test/anvil.test.ts` deploys the contracts on local anvil, signs every Q-Key action with real WOTS+ keys from the SDK, indexes through `RpcChainSource`, and checks event names, enum values, and derived rows. Outcomes: (1) names, order, and `indexed` flags unchanged except `VaultCreated` gained `pubSeed` (last, non-indexed; not stored); (2) enum encodings unchanged; (3) `requestId` is `uint256`, per vault, from 1, and `ChangeQueued.data` encoding is as `decodeChangeData` assumed; (4) `ChangeApplied` is emitted on materialization (DR-21 hybrid) and the API vault view applies due changes at read time; (5) `SpillAsset` records failures and `Spilled` closes older-epoch requests (DR-14 skip-and-emit, DR-07); (6) `INDEXER_START_BLOCK` comes from `indexerStartBlock` in `deployments/<chainId>.json`. Item 7 stays open with DR-40.
+
+Original list (P2):
 1. Event names, argument names and order, and `indexed` flags in `services/indexer/src/abi.ts`.
 2. Enum encodings: `WithdrawCancelled.via`, `LeafUsed.action`, change `kind` (`CHANGE_KIND_BY_ID`, `CANCEL_VIA_BY_ID`, `LEAF_ACTION_BY_ID`).
 3. `requestId` width and whether ids are per vault; `ChangeQueued.data` encoding (`decodeChangeData`).
@@ -315,7 +326,7 @@ The endpoint `POST /api/v1/relay` accepts Q-Key-signed action arguments and subm
 
 ## 12. Environments
 
-| Aspect | Dev | Demo | Testnet | Mainnet Pre-Token |
+| Aspect | Dev | Demo | Testnet | Mainnet Pre-Token (deferred, step 3.6, DR-67) |
 | --- | --- | --- | --- | --- |
 | Chain | anvil 31337 (optional fork) | none | Robinhood Chain testnet 46630 | Robinhood Chain 4663 |
 | Contracts | local deployment on every start | — | `deployments/46630.json` | `deployments/4663.json` |
@@ -396,6 +407,9 @@ Configuration variables. Frontend (P1): `NEXT_PUBLIC_QEEP_ENV` (`dev` \| `demo` 
 5. Update the gas table in the README.
 
 ### 15.2 Mainnet rehearsal, independent of the token CA
+
+**Deferred (step 3.6, DR-67).** None of the steps below start in Phase 3 until a follow-up brief arrives and the user gives an explicit instruction. `contracts/script/Deploy.s.sol` refuses chain 4663.
+
 1. The Mainnet Pre-Token configuration contains no QEEP token address; no logic depends on one.
 2. Run the same deployment script against a mainnet fork (`anvil --fork-url <mainnet RPC>`), with a simulated signer and the final beta parameters (DR-46).
 3. Run the full E2E suite against that fork, including real Stock Tokens (AC-39).
@@ -436,8 +450,9 @@ Vendor and budget from DR-45. Scope: `contracts/src`, `packages/sdk` (crypto and
 ├─ QEEP — Developer Brief.md, qeep-v2x1.html          (sources, never modified)
 ├─ pnpm-workspace.yaml, package.json                  (P1)
 ├─ apps/web/                                          (P1, P3)
-├─ packages/sdk/                                      (P3)
-├─ contracts/  (foundry.toml, src/, test/, script/)   (P3; may start early, DR-10)
+├─ packages/sdk/                                      (P3: keys, wots, message, journal, sync, storage, test-vectors/)
+├─ packages/abi/                                      (P3: generated ABI + enum mirrors, DR-37)
+├─ contracts/  (foundry.toml, src/, test/, script/, scripts/, snapshots/)   (P3)
 ├─ services/db/, services/indexer/, services/timekeeper/ (P2; RPC source, Telegram, flag sender in P3)
-└─ deployments/                                       (P3, P4)
+└─ deployments/                                       (P3 step 3.5: 46630.json; 4663 deferred, step 3.6)
 ```

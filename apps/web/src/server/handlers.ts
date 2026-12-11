@@ -112,7 +112,7 @@ export const handleVault = (_req: Request, p: Params, deps: Deps) =>
     const chainId = parseChainId(p.chainId, deps.env);
     const address = parseAddress(p.address);
     return read(deps, chainId, async (tx, meta) => {
-      const v = await getVault(tx, chainId, address);
+      const v = await getVault(tx, chainId, address, deps.now);
       return v ? json({ data: v, meta }) : notIndexedVault(meta);
     });
   });

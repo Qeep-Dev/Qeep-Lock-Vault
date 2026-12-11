@@ -131,7 +131,7 @@ Format: `REQ-<AREA>-nn` with one or more `AC-nn`. Every AC must be testable; its
 **REQ-CAN-01 — Cancel with the Q-Key.**
 - **AC-15:** While `block.timestamp < executeAfter`, cancelling with a Q-Key signature closes the request as `cancelled` and the funds stay in the vault. Cancelling at or after `executeAfter` reverts (DR-62). *(Brief criterion #3, part 2)*
 
-**REQ-CAN-02 — Cancel-only address.** *Cancelling pending configuration changes is pending protocol decision (DR-22); only cancelling withdrawal requests is settled.*
+**REQ-CAN-02 — Cancel-only address.** *Cancelling pending configuration changes is pending protocol decision (DR-22); only cancelling withdrawal requests is settled. The local P3 implementation follows the DR-22 recommendation: the cancel-only address cannot cancel a pending replacement of itself (`CANCEL_ADDR`).*
 - **AC-16:** The cancel-only address can cancel `pending` requests and pending changes. It cannot request, execute (except as Anyone), flag, Spill, or change configuration. Any other address calling the cancel-by-address functions always reverts.
 
 ### 7.5 Timekeeper (TK)
@@ -152,7 +152,7 @@ Format: `REQ-<AREA>-nn` with one or more `AC-nn`. Every AC must be testable; its
 
 ### 7.7 Spill (SPL)
 
-**REQ-SPL-01 — Spill all registered assets.** *Partial-failure behavior (per-asset failure event vs whole-Spill revert) is pending protocol decision (DR-14).*
+**REQ-SPL-01 — Spill all registered assets.** *Partial-failure behavior is Assumed as skip-and-emit (per-asset `SpillAsset(asset, amount, false)`), pending Head Dev confirmation (DR-14).*
 - **AC-21:** After Spill, the full balance of every asset in the vault registry has moved to the Backup address, or a per-asset event records its failure; one failing token does not block the others. All `pending` and `ready` requests are closed. *(Brief criterion #5)*
 
 **REQ-SPL-02 — Fixed Spill destination.**
@@ -160,7 +160,7 @@ Format: `REQ-<AREA>-nn` with one or more `AC-nn`. Every AC must be testable; its
 
 ### 7.8 Sensitive changes (CHG)
 
-**REQ-CHG-01 — Maximum delay.** *The effective timing mechanism (lazy application vs an explicit apply transaction) and cancellation by the cancel-only address are pending protocol decision (DR-21, DR-22).*
+**REQ-CHG-01 — Maximum delay.** *The effective timing mechanism and cancellation by the cancel-only address are pending protocol decision (DR-21, DR-22). The local P3 implementation uses the recommended hybrid: changes are effective exactly at `effectiveAt` without a transaction, and `ChangeApplied` is emitted on the next vault transaction or `applyDueChanges()`.*
 - **AC-23:** Changes to the Backup address, root, Timekeepers, cancel-only address, and asset removals take effect exactly at `effectiveAt = queuedAt + 7 days`, never earlier. At most one pending change per kind. A pending change can be cancelled with the Q-Key or the cancel-only address before it takes effect (DR-21, DR-22).
 
 ### 7.9 Asset registry (AST)
@@ -229,7 +229,7 @@ Format: `REQ-<AREA>-nn` with one or more `AC-nn`. Every AC must be testable; its
 - **AC-41:** No mainnet deployment happens without an external audit report in which every critical and high finding has been fixed and re-reviewed, plus sign-off in CLAUDE.md section 8.
 
 **REQ-OPS-07 — Repeatable deployment.**
-- **AC-42:** Deployment scripts produce verified contracts and write addresses to `deployments/<chainId>.json`. A mainnet deployment is preceded by a rehearsal on a mainnet fork with the same scripts and parameters. The Mainnet Pre-Token configuration contains no QEEP token address.
+- **AC-42:** Deployment scripts produce verified contracts and write addresses to `deployments/<chainId>.json`. A mainnet deployment is preceded by a rehearsal on a mainnet fork with the same scripts and parameters. The Mainnet Pre-Token configuration contains no QEEP token address. *The mainnet parts (rehearsal, Pre-Token configuration) belong to Phase 3 step 3.6, which is deferred (CLAUDE.md DR-67); Phase 3 covers only the testnet part.*
 
 ### 7.15 Security and claims (SEC)
 
@@ -244,7 +244,7 @@ Format: `REQ-<AREA>-nn` with one or more `AC-nn`. Every AC must be testable; its
 
 ## 8. Traceability matrix
 
-Components refer to ARCHITECTURE.md section 2. Phases follow the map in CLAUDE.md section 6 (P1 frontend, P2 backend and database, P3 integration, contracts and SDK, testnet, Mainnet Pre-Token preparation, P4 internal audit and release closeout). Methods: U = unit test, F = fuzz, I = invariant, K = fork test, E = Playwright E2E, V = visual regression, A = accessibility audit, L = Lighthouse, M = manual review, S = script/inspection.
+Components refer to ARCHITECTURE.md section 2. Phases follow the map in CLAUDE.md section 6 (P1 frontend, P2 backend and database, P3 integration, contracts and SDK, testnet — steps 3.1–3.5; Mainnet Pre-Token preparation is step 3.6 and is **deferred** (DR-67); P4 internal audit and release closeout). Methods: U = unit test, F = fuzz, I = invariant, K = fork test, E = Playwright E2E, V = visual regression, A = accessibility audit, L = Lighthouse, M = manual review, S = script/inspection.
 
 | AC | REQ | Flow | Component | Phase | Method | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -289,7 +289,7 @@ Components refer to ARCHITECTURE.md section 2. Phases follow the map in CLAUDE.m
 | AC-39 | REQ-OPS-04 | UF-07, UF-13, UF-17 | contracts | P3 (mock), P4 | K | EV-39 |
 | AC-40 | REQ-OPS-05 | UF-04, UF-07 | QVaultFactory, QVault, indexer | P3/P4 | U, E | EV-40 |
 | AC-41 | REQ-OPS-06 | — | release process | P4 | M | EV-41 |
-| AC-42 | REQ-OPS-07 | — | deployment scripts | P3/P4 | S, K | EV-42 |
+| AC-42 | REQ-OPS-07 | — | deployment scripts | P3 (testnet, step 3.5); mainnet rehearsal deferred (step 3.6, DR-67), then P4 | S, K | EV-42 |
 | AC-43 | REQ-SEC-01 | UF-01 | copy | P1, repeated every phase | S, M | EV-43 |
 | AC-44 | REQ-SEC-02 | UF-04, UF-08 | SDK, API, logging | P3 | E, S, M | EV-44 |
 | AC-45 | REQ-SEC-03 | UF-19 | notifier, DB | P2 | U, M | EV-45 |

@@ -1,7 +1,6 @@
 /*
- * Chain access used by the indexer. P2 ships a fixture implementation only. The RPC implementation
- * (viem, `safe` tag with `latest - 20` fallback, DR-27) is P3 work once DR-40 and DR-51 provide
- * endpoints; it must satisfy this interface and the same test suite.
+ * Chain access used by the indexer. FixtureChain (tests) and RpcChainSource (viem, `safe` tag with
+ * `latest - 20` fallback, DR-27; verified on local anvil). Endpoints for 46630 wait for DR-40 and DR-51.
  */
 import type { Hex } from '@qeep/db';
 
