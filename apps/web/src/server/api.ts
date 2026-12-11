@@ -9,8 +9,9 @@
  *   stale        200, meta.freshness = "stale" (lag above API_STALE_AFTER_SECONDS or indexer silent)
  *   not indexed  404 vault_not_indexed / request_not_indexed (read the chain directly, UF-18)
  *   unavailable  503 source_unavailable (no database configured or it cannot be reached)
- * meta.simulated = true when the index was filled from fixtures. meta.provisionalAbi = true until the
- * compiled contract ABI is reconciled in P3 (DR-29). The API never accepts key material (DR-04, AC-44).
+ * meta.simulated = true when the index was filled from fixtures. meta.provisionalAbi stays true until the
+ * contract specification is frozen for audit: the ABI is compiled (DR-29 reconciled) but event shapes can
+ * still change while DR-14, DR-15, DR-21, DR-22 are open. The API never accepts key material (DR-04, AC-44).
  */
 import type { DbHandle, StatusView } from '@qeep/db';
 

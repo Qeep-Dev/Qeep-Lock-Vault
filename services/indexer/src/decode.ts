@@ -1,6 +1,6 @@
 /*
  * The only place that knows the event ABI shape. Turns raw logs into normalized events:
- * addresses and hashes lowercase hex, integers as decimal strings, enums as provisional names.
+ * addresses and hashes lowercase hex, integers as decimal strings, enums as names (@qeep/abi enums).
  */
 import { decodeAbiParameters, decodeEventLog, type Abi } from 'viem';
 import { CANCEL_VIA_BY_ID, CHANGE_KIND_BY_ID, ERC20_EVENTS, FACTORY_EVENTS, LEAF_ACTION_BY_ID, VAULT_EVENTS } from './abi';
@@ -27,7 +27,7 @@ function normalize(v: unknown): unknown {
   return v;
 }
 
-/** Provisional ChangeQueued payload encoding: abi.encode(address) or, for ROOT, abi.encode(bytes32 root, bytes32 pubSeed). */
+/** ChangeQueued payload encoding (QVault._validateChange): abi.encode(address) or, for ROOT, abi.encode(bytes32 root, bytes32 pubSeed). */
 export function decodeChangeData(kind: string, data: `0x${string}`): Record<string, unknown> {
   try {
     if (kind === 'ROOT') {

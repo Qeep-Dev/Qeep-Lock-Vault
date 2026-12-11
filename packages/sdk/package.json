@@ -1,0 +1,28 @@
+{
+  "name": "@qeep/sdk",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./storage": "./src/storage.ts"
+  },
+  "scripts": {
+    "gen-vectors": "tsx scripts/gen-vectors.ts",
+    "lint": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@noble/hashes": "2.5.0",
+    "@qeep/abi": "workspace:*",
+    "hash-wasm": "4.13.0",
+    "viem": "2.58.13"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "tsx": "4.23.15",
+    "typescript": "~6.0",
+    "vitest": "3.2.7"
+  }
+}

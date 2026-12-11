@@ -1,6 +1,6 @@
 /*
  * Fixture scenarios. Every address and hash here is fictional and holds nothing.
- * Event shapes follow the PROVISIONAL ABI (DR-29).
+ * Event shapes follow the compiled ABI (@qeep/abi); DR-29 reconciled in Phase 3.
  */
 import type { Hex } from '@qeep/db';
 import { encodeAbiParameters } from 'viem';
@@ -12,6 +12,7 @@ export const VAULT_A = '0xa000000000000000000000000000000000000a01' as Hex;
 export const VAULT_B = '0xb000000000000000000000000000000000000b01' as Hex;
 export const ROOT_1 = `0x${'11'.repeat(32)}` as Hex;
 export const ROOT_2 = `0x${'22'.repeat(32)}` as Hex;
+export const PUB_SEED_1 = `0x${'44'.repeat(32)}` as Hex;
 export const PUB_SEED_2 = `0x${'33'.repeat(32)}` as Hex;
 export const OWNER = '0x0000000000000000000000000000000000000e01' as Hex;
 export const BACKUP = '0x0000000000000000000000000000000000000b0b' as Hex;
@@ -28,7 +29,7 @@ export const ETH = '0x0000000000000000000000000000000000000000' as Hex;
 export const ONE_ETH = 10n ** 18n;
 export const DRIP_24H = 86_400n;
 
-/** Change kind ids and cancel "via" ids in the provisional ABI. */
+/** Change kind ids and cancel "via" ids (QTypes.sol enums). */
 export const KIND = { BACKUP: 0, ROOT: 1, TK_ADD: 2, TK_REMOVE: 3, CANCEL_ADDR: 4, ASSET_REMOVE: 5 } as const;
 export const VIA = { qkey: 0, cancel_addr: 1 } as const;
 
@@ -39,7 +40,7 @@ export const ev = {
   vaultCreated: (vault: Hex, root: Hex, timekeepers: Hex[] = [TK_HUMAN, TK_BOT]): FixtureEvent => ({
     contract: FACTORY,
     event: 'VaultCreated',
-    args: { vault, root, creator: OWNER, backup: BACKUP, cancelAddr: CANCEL_ONLY, defaultDrip: DRIP_24H, timekeepers },
+    args: { vault, root, creator: OWNER, backup: BACKUP, cancelAddr: CANCEL_ONLY, defaultDrip: DRIP_24H, timekeepers, pubSeed: PUB_SEED_1 },
   }),
   ethIn: (vault: Hex, amount: bigint): FixtureEvent => ({ contract: vault, event: 'EthReceived', args: { from: OWNER, amount } }),
   tokenIn: (vault: Hex, value: bigint): FixtureEvent => ({ contract: TOKEN, event: 'Transfer', args: { from: OWNER, to: vault, value } }),

@@ -203,7 +203,9 @@ App components are shared with the landing walkthrough; component changes must b
 
 ## 11. Environment differences
 
-| Element | Demo | Testnet | Mainnet beta (Pre-Token) |
+The Mainnet beta (Pre-Token) column is **deferred** (Phase 3 step 3.6, CLAUDE.md DR-67): its banner, copy, and components are not built in Phase 3. Phase 3 builds the Demo and Testnet columns only. The column stays as the reference for when the user reopens step 3.6.
+
+| Element | Demo | Testnet | Mainnet beta (Pre-Token, deferred) |
 | --- | --- | --- | --- |
 | Action label | `.sim` "Simulation" on every simulated action | None | None |
 | App banner | "Demo vault" in the chip; fictional address note | **(new)** "Testnet. Test assets only, no real value." | **(new)** "Beta. Value per vault is capped." + link to the audit report |

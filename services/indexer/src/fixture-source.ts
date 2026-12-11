@@ -1,6 +1,6 @@
 /*
  * In-memory chain for tests and local seeding. Events are ABI-encoded into raw logs with the same
- * provisional ABI the decoder uses, so tests exercise the encode/decode path end to end.
+ * compiled ABI (@qeep/abi) the decoder uses, so tests exercise the encode/decode path end to end.
  * Supports reorgs, a missing `safe` tag, duplicate logs, range limits, and injected RPC failures.
  * Fixture results are not evidence of testnet integration.
  */

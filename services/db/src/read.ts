@@ -7,7 +7,7 @@ import { and, asc, desc, eq, gt, lte, sql } from 'drizzle-orm';
 import type { Db } from './client';
 import { indexerStatus, pendingChange, vault, vaultEvent, vaultTimekeeper, withdrawalRequest } from './schema';
 
-/** Leaves per Q-Key tree (ARCHITECTURE.md section 4.2, TREE_HEIGHT = 10). Provisional until P3. */
+/** Leaves per Q-Key tree (ARCHITECTURE.md section 4.2, TREE_HEIGHT = 10; contracts/src/QTypes.sol). */
 export const LEAVES_PER_TREE = 1024;
 
 export interface Cursor {
@@ -40,7 +40,14 @@ export async function findVaultsByRoot(q: Db, chainId: number, root: string) {
     .limit(100);
 }
 
-export async function getVault(q: Db, chainId: number, address: string) {
+const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
+
+/**
+ * Vault view. When `now` is given, pending changes whose effectiveAt has passed are applied to the view,
+ * mirroring the contract's lazy application (DR-21): the chain already uses those values even before a
+ * transaction emits ChangeApplied. `appliedDueChanges` lists the kinds applied this way.
+ */
+export async function getVault(q: Db, chainId: number, address: string, now?: Date) {
   const a = address.toLowerCase();
   const [v] = await q.select().from(vault).where(and(eq(vault.chainId, chainId), eq(vault.address, a)));
   if (!v) return null;
@@ -57,22 +64,42 @@ export async function getVault(q: Db, chainId: number, address: string) {
     .select({ changes: sql<number>`count(*)::int` })
     .from(pendingChange)
     .where(and(eq(pendingChange.chainId, chainId), eq(pendingChange.vault, a), eq(pendingChange.status, 'pending')));
+  const eff = { root: v.root, keyEpoch: v.keyEpoch, backup: v.backup, cancelOnly: v.cancelAddr, leavesUsed: v.leavesUsed, timekeepers: tks.map((t) => t.address) };
+  const appliedDueChanges: string[] = [];
+  if (now) {
+    const due = await q
+      .select()
+      .from(pendingChange)
+      .where(and(eq(pendingChange.chainId, chainId), eq(pendingChange.vault, a), eq(pendingChange.status, 'pending'), lte(pendingChange.effectiveAt, now)))
+      .orderBy(asc(pendingChange.queuedBlock), asc(pendingChange.queuedLogIndex));
+    for (const c of due) {
+      const d = c.data as { address?: string; root?: string };
+      if (c.kind === 'BACKUP' && d.address) eff.backup = d.address;
+      else if (c.kind === 'CANCEL_ADDR' && d.address) eff.cancelOnly = d.address === ZERO_ADDRESS ? null : d.address;
+      else if (c.kind === 'ROOT' && d.root) Object.assign(eff, { root: d.root, keyEpoch: eff.keyEpoch + 1, leavesUsed: 0 });
+      else if (c.kind === 'TK_ADD' && d.address && !eff.timekeepers.includes(d.address)) eff.timekeepers = [...eff.timekeepers, d.address].sort();
+      else if (c.kind === 'TK_REMOVE' && d.address) eff.timekeepers = eff.timekeepers.filter((t) => t !== d.address);
+      else continue;
+      appliedDueChanges.push(c.kind);
+    }
+  }
   return {
     chainId,
     address: v.address,
-    root: v.root,
-    keyEpoch: v.keyEpoch,
+    root: eff.root,
+    keyEpoch: eff.keyEpoch,
     requestEpoch: v.requestEpoch,
     creator: v.creator,
-    backup: v.backup,
-    cancelOnly: v.cancelAddr,
+    backup: eff.backup,
+    cancelOnly: eff.cancelOnly,
     defaultDripSeconds: v.defaultDripS,
-    timekeepers: tks.map((t) => t.address),
-    leavesUsed: v.leavesUsed,
-    keysLeft: Math.max(0, LEAVES_PER_TREE - v.leavesUsed),
+    timekeepers: eff.timekeepers,
+    leavesUsed: eff.leavesUsed,
+    keysLeft: Math.max(0, LEAVES_PER_TREE - eff.leavesUsed),
     keysTotal: LEAVES_PER_TREE,
     openRequests: Number(open),
-    pendingChanges: Number(changes),
+    pendingChanges: Number(changes) - appliedDueChanges.length,
+    appliedDueChanges,
     createdBlock: v.createdBlock,
     createdTx: v.createdTx,
     createdAt: v.createdAt.toISOString(),
@@ -150,7 +177,7 @@ export async function listChanges(q: Db, chainId: number, address: string, now: 
     data: c.data,
     effectiveAt: c.effectiveAt.toISOString(),
     status: c.status,
-    /** Pending and past effectiveAt: the contract may already treat it as applied (DR-21, open). */
+    /** Pending and past effectiveAt: the contract already uses the new value (DR-21 lazy application); ChangeApplied follows on the next vault transaction. */
     due: c.status === 'pending' && c.effectiveAt <= now,
     queuedBlock: c.queuedBlock,
     queuedTx: c.queuedTx,
@@ -159,7 +186,7 @@ export async function listChanges(q: Db, chainId: number, address: string, now: 
   }));
 }
 
-/** Activity labels for the UI. Event names are provisional (DR-29). */
+/** Activity labels for the UI. Event names come from the compiled ABI (DR-29 reconciled; shapes frozen at the audit freeze). */
 export const ACTIVITY_KIND: Record<string, string> = {
   VaultCreated: 'created',
   EthReceived: 'deposit',

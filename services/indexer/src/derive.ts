@@ -1,7 +1,8 @@
 /*
  * Derived read model. One function applies one canonical event; incremental indexing and full rebuilds
  * both use it, in (block_number, log_index) order, so they produce the same rows (AC-36).
- * Semantics follow ARCHITECTURE.md section 4 and are provisional where DR-14, DR-21, DR-22 are open.
+ * Semantics follow the compiled contracts (contracts/src) and stay proposals where DR-14, DR-21, DR-22 are
+ * not decided. Lazy application of due changes (DR-21) is mirrored at read time in @qeep/db getVault.
  */
 import { tables, type Db } from '@qeep/db';
 import { and, asc, desc, eq, inArray, lt, sql } from 'drizzle-orm';
