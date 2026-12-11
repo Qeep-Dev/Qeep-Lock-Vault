@@ -131,7 +131,7 @@ Format: `REQ-<AREA>-nn` with one or more `AC-nn`. Every AC must be testable; its
 **REQ-CAN-01 — Cancel with the Q-Key.**
 - **AC-15:** While `block.timestamp < executeAfter`, cancelling with a Q-Key signature closes the request as `cancelled` and the funds stay in the vault. Cancelling at or after `executeAfter` reverts (DR-62). *(Brief criterion #3, part 2)*
 
-**REQ-CAN-02 — Cancel-only address.** *Cancelling pending configuration changes is pending protocol decision (DR-22); only cancelling withdrawal requests is settled. The local P3 implementation follows the DR-22 recommendation: the cancel-only address cannot cancel a pending replacement of itself (`CANCEL_ADDR`).*
+**REQ-CAN-02 — Cancel-only address.** *Decided (DR-22, December 11, 2026): the cancel-only address cancels pending requests and pending changes of every kind except a pending replacement of itself (`CANCEL_ADDR`).*
 - **AC-16:** The cancel-only address can cancel `pending` requests and pending changes. It cannot request, execute (except as Anyone), flag, Spill, or change configuration. Any other address calling the cancel-by-address functions always reverts.
 
 ### 7.5 Timekeeper (TK)
@@ -152,7 +152,7 @@ Format: `REQ-<AREA>-nn` with one or more `AC-nn`. Every AC must be testable; its
 
 ### 7.7 Spill (SPL)
 
-**REQ-SPL-01 — Spill all registered assets.** *Partial-failure behavior is Assumed as skip-and-emit (per-asset `SpillAsset(asset, amount, false)`), pending Head Dev confirmation (DR-14).*
+**REQ-SPL-01 — Spill all registered assets.** *Decided (DR-14, December 11, 2026): a failing asset is skipped and recorded with `SpillAsset(asset, amount, false)`; Spill does not cancel pending configuration changes.*
 - **AC-21:** After Spill, the full balance of every asset in the vault registry has moved to the Backup address, or a per-asset event records its failure; one failing token does not block the others. All `pending` and `ready` requests are closed. *(Brief criterion #5)*
 
 **REQ-SPL-02 — Fixed Spill destination.**
@@ -160,12 +160,12 @@ Format: `REQ-<AREA>-nn` with one or more `AC-nn`. Every AC must be testable; its
 
 ### 7.8 Sensitive changes (CHG)
 
-**REQ-CHG-01 — Maximum delay.** *The effective timing mechanism and cancellation by the cancel-only address are pending protocol decision (DR-21, DR-22). The local P3 implementation uses the recommended hybrid: changes are effective exactly at `effectiveAt` without a transaction, and `ChangeApplied` is emitted on the next vault transaction or `applyDueChanges()`.*
+**REQ-CHG-01 — Maximum delay.** *Decided (DR-21, DR-22, December 11, 2026): changes are effective exactly at `effectiveAt` without a transaction; `ChangeApplied` is emitted on the next vault transaction or `applyDueChanges()`. The cancel-only address cannot cancel a pending `CANCEL_ADDR` change.*
 - **AC-23:** Changes to the Backup address, root, Timekeepers, cancel-only address, and asset removals take effect exactly at `effectiveAt = queuedAt + 7 days`, never earlier. At most one pending change per kind. A pending change can be cancelled with the Q-Key or the cancel-only address before it takes effect (DR-21, DR-22).
 
 ### 7.9 Asset registry (AST)
 
-**REQ-AST-01 — Spill asset list.** *Registry shape and limits are a proposal (DR-14).*
+**REQ-AST-01 — Spill asset list.** *Registry shape and limits are a proposal until the audit freeze (DR-14).*
 - **AC-24:** A new vault inherits the factory's default asset list. The owner can add assets with the Q-Key (effective immediately) up to 16 assets. Removing an asset goes through the maximum delay. Spill only iterates assets in the list (DR-14).
 
 ### 7.10 Network and transactions (NET)

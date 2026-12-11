@@ -2,7 +2,7 @@
 
 Foundry project for `QVaultFactory`, `QVault` (EIP-1167 clones), and the `WotsVerifier` library. Phase 3, steps 3.1–3.2. Decision references (`DR-xx`) point to the register in `CLAUDE.md` section 10.
 
-Status: local only. Nothing here has been deployed to a public network. Behavior that depends on DR-14, DR-15, DR-16, DR-21, and DR-22 is a proposal until those decisions are recorded as Decided, and the specification is not frozen for audit.
+Status: local only. Nothing here has been deployed to a public network. DR-14 (Spill behavior), DR-15, DR-16, DR-21, and DR-22 were decided on December 11, 2026; the asset registry shape (DR-14) and the audit freeze are still open.
 
 ## Layout
 

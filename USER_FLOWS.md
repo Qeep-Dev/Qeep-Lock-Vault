@@ -270,7 +270,7 @@ cancelled                           ready ──execute (anyone)──► execut
 
 Mainnet scope: flows in the Mainnet environment (beta gate at setup in UF-04, cap refusals in UF-07, beta banner) are out of Phase 3 scope while step 3.6, Mainnet Pre-Token preparation, is deferred (CLAUDE.md DR-67). Phase 3 ends with the testnet handoff of step 3.5. The flow descriptions that mention the Mainnet beta remain as the reference for when step 3.6 is reopened.
 
-Protocol behavior implemented locally in P3 that affects these flows (all still proposals, CLAUDE.md section 10): partial Spill results are reported per asset (DR-14, Assumed skip-and-emit); due changes take effect at `effectiveAt` without a transaction (DR-21 hybrid), so UF-14 should show "in effect" from that moment even before `ChangeApplied`; the cancel-only address cannot cancel a pending replacement of itself (DR-22), which UF-15 must reflect.
+Protocol behavior decided on December 11, 2026 (CLAUDE.md section 10) that affects these flows: partial Spill results are reported per asset (DR-14); due changes take effect at `effectiveAt` without a transaction (DR-21 hybrid), so UF-14 should show "in effect" from that moment even before `ChangeApplied`; the cancel-only address cannot cancel a pending replacement of itself (DR-22), which UF-15 must reflect.
 
 ## 9. Recommended smallest additions
 
