@@ -319,7 +319,7 @@ Evidence is stored in the repository unless stated otherwise. The paths below ar
 | EV-16 | Cancel-only permission tests + permission invariant |
 | EV-17 | Flag tests (limit, second attempt, non-Timekeeper, after the Drip) + invariant that `executeAfter` never decreases |
 | EV-18 | Timekeeper list change tests |
-| EV-19 | Worker tests (dedup, rules) + testnet notification E2E with a test transport |
+| EV-19 | Worker tests (dedup, rules) + testnet notification E2E with a test transport. P2 part: `services/timekeeper/test/timekeeper.test.ts` (one job per subscription per request, flag intents, retries, drop after 8, skips, lease, parallel workers) with the mock transport |
 | EV-20 | Execute tests for ETH/ERC-20/fee-on-transfer/reentrancy/insufficient balance/old epoch |
 | EV-21 | Spill tests with a reverting token + post-Spill balance invariant |
 | EV-22 | Spill test while a Backup address change is pending |
@@ -331,12 +331,12 @@ Evidence is stored in the repository unless stated otherwise. The paths below ar
 | EV-28 | Per-environment E2E (configuration flags) + copy checklist |
 | EV-29 | axe report per route + computed-contrast report (`contrast.json`) at 390/768/1280/1440 px + keyboard E2E + reduced motion E2E |
 | EV-30 | E2E with a test wallet per role |
-| EV-31 | E2E with the indexer stopped |
+| EV-31 | E2E with the indexer stopped. P2 part (API status): `apps/web/src/server/handlers.test.ts` (fresh, stale by lag and by silent indexer, unknown, 503) |
 | EV-32 | Metadata check script + Lighthouse report |
 | EV-33 | Script checking `robots.txt`, `sitemap.xml`, `noindex` headers/meta |
 | EV-34 | Script fetching HTML without JS + Lighthouse SEO |
 | EV-35 | Lighthouse PWA/installability + offline E2E |
-| EV-36 | Indexer reorg tests on anvil + restart tests |
+| EV-36 | Indexer reorg tests on anvil + restart tests. P2 part (fixtures): `services/indexer/test/indexer.test.ts` (depth-5 reorg equals a from-scratch index and a full rebuild, restart resume, interrupted batch, duplicate replay) |
 | EV-37 | `.gas-snapshot` + table in the README |
 | EV-38 | `forge coverage` report + invariant output |
 | EV-39 | Mainnet fork test output (P3: mock) |
@@ -345,7 +345,7 @@ Evidence is stored in the repository unless stated otherwise. The paths below ar
 | EV-42 | `deployments/<chainId>.json`, explorer verification logs, fork rehearsal logs |
 | EV-43 | Prohibited-phrase grep script + Legal review (DR-47) |
 | EV-44 | Network inspection E2E + log review + CSP header |
-| EV-45 | Encryption and unsubscribe-deletion tests + schema review |
+| EV-45 | Encryption and unsubscribe-deletion tests + schema review: `services/db/test/db.test.ts` (target stored only after verification, encrypted, removed on unsubscribe; schema `CHECK` constraints), ARCHITECTURE.md section 7 |
 | EV-46 | Deployed page + Lighthouse + copy review |
 
 ## 10. Brief acceptance criteria mapping

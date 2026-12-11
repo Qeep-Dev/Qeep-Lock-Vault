@@ -45,3 +45,22 @@ pnpm build && PORT=3001 pnpm exec playwright test --project=prod-check
 ```
 
 The demo is a simulation: no wallet, no network, no real cryptography. Do not send real assets to any address shown in it.
+
+## Backend (`services/*`, `/api/v1`)
+
+Phase 2 packages: `services/db` (schema, migrations, read queries, subscriptions), `services/indexer` (event indexer, fixture chain), `services/timekeeper` (notification planner and delivery). The read API lives in `apps/web/src/app/api/v1`. Details: [ARCHITECTURE.md](ARCHITECTURE.md) sections 7–10.
+
+```bash
+pnpm test                 # all Vitest suites on PGlite (in-process Postgres, no credentials)
+pnpm lint && pnpm typecheck
+
+# With the dedicated QEEP Supabase project configured in services/.env.local (see services/.env.example):
+pnpm db:verify-target                                   # read-only: host, project ref, schemas
+QEEP_DB_TARGET_CONFIRM=<project-ref> pnpm db:migrate    # explicit, never at startup
+pnpm test:supabase                                      # same suites, schema qeep_test only
+QEEP_DB_SCHEMA=qeep_dev pnpm indexer:run -- --fixture basic   # simulated data, refused in schema qeep
+pnpm indexer:rebuild -- --chain <id>
+pnpm timekeeper:run -- --once                           # log transport; Telegram waits for DR-44
+```
+
+Event names and payloads are provisional until the compiled contract ABI exists (P3, DR-29). Fixture results are not testnet evidence.

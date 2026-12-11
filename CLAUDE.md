@@ -2,7 +2,7 @@
 
 This document is the entry point for every QEEP work session. It covers context recovery, the document index, the source hierarchy, Git rules, phase sequencing, the handoff format, the source conflict register, and the **authoritative decision register**. Other documents reference IDs defined here and must not introduce new decisions without recording them in this register.
 
-Document status: created in Phase 0 (December 10, 2026), branch `phase-0-docs`. Phase map realigned at the start of Phase 1 (December 10, 2026), branch `phase-1-frontend`.
+Document status: created in Phase 0 (December 10, 2026), branch `phase-0-docs`. Phase map realigned at the start of Phase 1 (December 10, 2026), branch `phase-1-frontend`. Phase 2 backend implemented on branch `phase-2-backend` (December 11, 2026).
 
 ---
 
@@ -190,6 +190,11 @@ Owners are proposed roles: Product Owner, PM, Head Dev, Lead Engineer, Legal, Op
 | DR-07 | Spill cancels all active requests (`pending` and `ready`) by incrementing the vault `epoch`; `execute` rejects requests with an old epoch. | HTML `spill()` closes open withdrawals (CF-05) | Decided | P3 contracts; P1 demo already simulates it |
 | DR-08 | Two distinct terms: **Backup address** (Spill destination, on-chain) and **Q-Key backup** (encrypted file containing the seed and leaf state, off-chain). The UI must not shorten either to just "backup" where that would be ambiguous. | The HTML uses "Backup address"; the brief says "encrypted backup" (`QEEP — Developer Brief.md`, section 5, line 114) | Decided | P1 copy, P3 |
 | DR-09 | The Phase 1 port keeps the prototype's behavior line by line: markup is converted to JSX components; demo state and transitions live in a typed engine (`apps/web/src/demo/engine.ts`); the prototype's DOM runtime, HTML templates, and Three.js mascot are extracted as JavaScript modules (`runtime.js`, `templates.js`, `mascot3d.js`) with hash routes replaced by path routes. The landing and the demo vault share one document through the `(qeep)` route group. Live code (`src/vault`, `src/components/live`, `/app`) never imports `src/demo` (lint rule). The live app in P3 is built as React components on the same CSS. | Measured parity: 0.00% pixel difference at 390/768/1280/1440 px for the landing and all five demo views (EV-27) | Decided | P1; revisit for P3 live views |
+| DR-29 | Event names, argument shapes, `indexed` flags, and enum encodings used by the indexer are **provisional**, transcribed from ARCHITECTURE.md section 4.4. They live only in `services/indexer/src/abi.ts` and `decode.ts`; API responses carry `meta.provisionalAbi: true`. P3 replaces them with the compiled ABI and re-runs the indexer, worker, and API tests (reconcile list: ARCHITECTURE.md section 8.1). | No compiled contracts exist yet (P3) | Decided (provisional content) | P2 indexer |
+| DR-30 | Test databases: Vitest suites run on PGlite (in-process Postgres, no server, no credentials) by default; `pnpm test:supabase` runs the same suites on Supabase using only the schema `qeep_test`, which is dropped and re-migrated per test file. The reset helper refuses every other schema. The local Homebrew PostgreSQL on port 5432 is not used (ownership unknown). | User instruction (December 11, 2026): Supabase cloud, not localhost; the dedicated project does not exist yet | Decided | P2 tests |
+| DR-31 | Notification delivery is at-least-once with a stable idempotency key per (event, subscription). A job is skipped when its event leaves the canonical chain (re-queued if it returns), the request is cancelled, closed by Spill, or executed, or the subscriber leaves. An open request past its Drip is still delivered, labelled ready, because the owner can still Spill (DR-62 keeps ready requests open). Max 8 attempts, then dropped with an alert. | ARCHITECTURE.md section 10; brief: Timekeeper notifications | Decided | P2 worker |
+| DR-34 | Addresses and hashes are stored as lowercase `0x` hex `text` with regex `CHECK` constraints instead of `bytea`; amounts and request ids are `numeric(78,0)`. Identical behavior across `pg`, the Supabase poolers, and PGlite; storage overhead is negligible at MVP scale. | P2 schema review | Decided | P2 DB |
+| DR-35 | Backend tests use Vitest 3.2 with Vite 6 (pinned through `pnpm.overrides`), because Vitest 5 depends on rolldown, whose native binding requires Node ≥ 22.12 and the toolchain is Node 22.11. Revisit when Node is upgraded. | `Cannot find native binding` with Vitest 5 on Node 22.11.0 | Decided | P2 tests |
 
 ### 10.2 Category B — recommendation available
 
@@ -271,12 +276,12 @@ Owners are proposed roles: Product Owner, PM, Head Dev, Lead Engineer, Legal, Op
 **DR-23 — API and worker placement**
 - Recommendation: the read API lives in Next.js route handlers (`/api/v1/*`). The indexer, Timekeeper bot, and notifier run as separate Node processes sharing `services/*` packages.
 - Alternative: a single separate API service (more infrastructure).
-- Owner: Head Dev. Latest decision point: start of P2. Status: Assumed.
+- Owner: Head Dev. Latest decision point: start of P2. Status: Assumed; implemented in P2 (`apps/web/src/app/api/v1`, `services/*`).
 
 **DR-24 — ORM and migrations**
 - Recommendation: Drizzle ORM + drizzle-kit, versioned SQL migrations in the repository, run explicitly (not automatically at startup).
 - Alternatives: Prisma (complete tooling, heavier runtime); raw SQL + node-pg-migrate.
-- Owner: Head Dev. Latest decision point: start of P2. Status: Assumed.
+- Owner: Head Dev. Latest decision point: start of P2. Status: Assumed; implemented in P2 (Drizzle ORM 0.45, drizzle-kit 0.31, `pg`; migration `services/db/migrations/0000_init.sql`).
 
 **DR-25 — "How it works" page**
 - Recommendation: an indexable `/how-it-works` route covering the steps Setup → Deposit → Request → Drip → Cancel/Execute → Spill, the roles matrix, and honest claims. Skeleton in P1, final content in P3.
@@ -286,12 +291,23 @@ Owners are proposed roles: Product Owner, PM, Head Dev, Lead Engineer, Legal, Op
 **DR-26 — Notification channel**
 - Recommendation: Telegram first (simple bot, opt-in via a `start` deep link), email later.
 - Alternative: email first (requires a provider and domain reputation).
-- Owner: PM. Dependency: DR-44. Latest decision point: start of P2. Status: Assumed.
+- Owner: PM. Dependency: DR-44. Latest decision point: start of P2. Status: Assumed; P2 builds the channel-neutral pipeline with log and mock transports and the Telegram start-link opt-in; the Telegram transport waits for DR-44.
 
 **DR-27 — Indexer confirmation**
 - Recommendation: the indexer processes blocks up to the `safe` tag (fallback: `latest − 20` blocks when the tag is unsupported), keeps the last 256 block hashes for reorg detection, and shows `latest` events as "unconfirmed" in the UI.
 - Alternatives: `finalized` only (too slow for Timekeeper notifications); `latest` only (reorg-prone).
-- Owner: Head Dev. Dependency: DR-40 (chain finality behavior). Latest decision point: start of P2. Status: Assumed.
+- Owner: Head Dev. Dependency: DR-40 (chain finality behavior). Latest decision point: start of P2. Status: Assumed; implemented in P2 with a fixture source. Open for P3: if the `safe` tag lags the head by more than 30 seconds on 46630, the sync banner (AC-31) would always show; DR-40 research must measure this.
+
+**DR-28 — PostgreSQL hosting on Supabase**
+- Recommendation: one dedicated Supabase project per environment (Dev/Test, Testnet, Mainnet). QEEP tables live in the schema `qeep` (not exposed by the Supabase Data API). Migrations, indexer, and workers use the direct or session connection; the Next.js API on serverless hosting uses the transaction pooler (port 6543). All code sets `search_path` per transaction, so no role or pooler setting is required. TLS verification uses the Supabase CA file (`DATABASE_SSL_CA_FILE`). Migrations require `QEEP_DB_TARGET_CONFIRM` equal to the project ref.
+- Alternatives: self-hosted PostgreSQL next to the workers (more operations work); Neon or another managed Postgres (same code, different pooler rules).
+- Owner: Head Dev (setup), PM and Finance (plan and budget, DR-43). Latest decision point: before P3 hosted deployment.
+- Status: Assumed (proposed by the user, December 11, 2026). Exact input still missing: the dedicated QEEP Supabase project and its `DATABASE_URL` in `services/.env.local` (and the pooler URL in `apps/web/.env.local`).
+
+**DR-33 — API rate limiting**
+- Recommendation: P2 uses an in-memory fixed window per IP per server instance (`API_RATE_LIMIT_PER_MINUTE`, default 120). Before public testnet, move to a shared limiter provided by the hosting platform or a small shared store.
+- Alternative: a database-backed limiter (adds write load to every read).
+- Owner: Head Dev with Ops. Dependency: DR-43. Latest decision point: before the public testnet announcement. Status: Assumed.
 
 **DR-52 — AC-27 visual parity threshold**
 - Decision: each snapshot (one page at one viewport: 390, 768, 1280, 1440 px) may differ from `qeep-v2x1.html` in at most 1% of its pixels (pixelmatch threshold 0.1), measured with reduced motion, the SVG mascot, and a fixed clock. Results are never averaged across snapshots. Page height must match.
@@ -337,6 +353,7 @@ Owners are proposed roles: Product Owner, PM, Head Dev, Lead Engineer, Legal, Op
 | DR-63 | Changing the default Drip | Not present in the HTML or the brief | Beta user requests | Deferred |
 | DR-64 | UI internationalization | The approved copy is English | New market plans | Deferred |
 | DR-65 | Landing page analytics | Not needed for M1–M3; adds privacy burden | Before a marketing campaign | Deferred |
+| DR-32 | Fast-path notifications from unconfirmed (`latest`) events, labelled unconfirmed | AC-19 requires confirmed events; P2 indexes only up to the safe block | P3 testnet measurement shows the safe lag exceeds the 2-minute AC-19 window | Deferred |
 | DR-66 | Q-Key recovery without a backup (social recovery) | MVP: losing the Q-Key without a backup means funds cannot be moved; mitigation: mandatory Q-Key backup confirmation during setup | Post-beta | Deferred |
 
 ## 11. Phase status
@@ -344,8 +361,8 @@ Owners are proposed roles: Product Owner, PM, Head Dev, Lead Engineer, Legal, Op
 | Phase | Status | Notes |
 | --- | --- | --- |
 | P0 | Complete, accepted as the working baseline | Five documents created on branch `phase-0-docs` |
-| P1 | Complete on branch `phase-1-frontend`, awaiting user review and commit | Exit ACs have evidence: Playwright, axe, contrast (DR-53), parity under DR-52 (28 of 28 snapshots at or below 1%), Lighthouse with the production configuration (SEO 100 on `/` and `/how-it-works`). Open human items: review of the remaining new copy (DR-54 list), production domain (DR-48, deferred until purchased), install test on a physical device, Legal review (DR-47) before public testnet |
-| P2 | Not started, not blocked | Needs P1 (or parallel staffing) and DR-23/24/26/27 assumptions; Foundry not required |
+| P1 | Complete; committed on `phase-1-frontend` (`7f6d6e9`, `6355028`), not yet merged into `main` | Exit ACs have evidence: Playwright, axe, contrast (DR-53), parity under DR-52 (28 of 28 snapshots at or below 1%), Lighthouse with the production configuration (SEO 100 on `/` and `/how-it-works`). Open human items: review of the remaining new copy (DR-54 list), production domain (DR-48, deferred until purchased), install test on a physical device, Legal review (DR-47) before public testnet |
+| P2 | Implemented on branch `phase-2-backend` (base `6355028`), awaiting user review and commit | Fixture evidence green on PGlite: 56 Vitest tests (DB 12, indexer 14, worker 11, API 19), Phase 1 Playwright 45/45, lint, typecheck, build. Pending: fresh migration and `pnpm test:supabase` on the dedicated Supabase project (DR-28; project and `DATABASE_URL` not provided yet) |
 | P3 | Not started | Integration needs P1, P2. Contract workstream needs Foundry and the pre-contract decisions (may start early, DR-10). Deployment needs DR-40, DR-42, DR-51 |
 | P4 | Not started | Needs P3, DR-45..DR-49 |
 

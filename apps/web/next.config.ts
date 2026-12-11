@@ -8,6 +8,8 @@ const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR || '.next',
   reactStrictMode: true,
   poweredByHeader: false,
+  // Workspace packages ship TypeScript source (services/db).
+  transpilePackages: ['@qeep/db'],
   async headers() {
     return [
       // The demo vault, the app, and the offline page are never indexed (AC-33).
@@ -16,6 +18,8 @@ const nextConfig: NextConfig = {
       { source: '/app/:path*', headers: noindex },
       { source: '/app', headers: noindex },
       { source: '/offline', headers: noindex },
+      // The read API is never indexed (ARCHITECTURE.md section 13).
+      { source: '/api/:path*', headers: noindex },
       // Non-production deployments are not indexed at all.
       ...(indexable ? [] : [{ source: '/:path*', headers: noindex }]),
       { source: '/sw.js', headers: [{ key: 'Cache-Control', value: 'no-cache' }, { key: 'Service-Worker-Allowed', value: '/' }] },

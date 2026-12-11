@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-const TARGETS = ['apps/web/src', 'apps/web/public', 'apps/web/.next/server/app'];
+const TARGETS = ['apps/web/src', 'apps/web/public', 'apps/web/.next/server/app', 'services/timekeeper/src'];
 const PROHIBITED = [
   /unhackable/i,
   /hack[- ]?proof/i,

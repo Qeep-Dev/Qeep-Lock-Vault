@@ -1,0 +1,28 @@
+{
+  "name": "@qeep/indexer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./fixtures": "./fixtures/scenarios.ts"
+  },
+  "scripts": {
+    "run": "tsx src/cli.ts run",
+    "rebuild": "tsx src/cli.ts rebuild",
+    "lint": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@qeep/db": "workspace:*",
+    "drizzle-orm": "0.45.4",
+    "viem": "2.58.13"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "tsx": "4.23.15",
+    "typescript": "~6.0",
+    "vitest": "3.2.7"
+  }
+}
