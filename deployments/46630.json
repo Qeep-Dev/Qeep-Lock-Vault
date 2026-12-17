@@ -1,0 +1,10 @@
+{
+  "abi": "@qeep/abi (packages/abi/src/generated.ts)",
+  "chainId": 46630,
+  "commit": "58cfb66",
+  "defaultAssets": [],
+  "factory": "0xfd7B69058A67ccAB5F7da3c507E4cdeC21d6165E",
+  "factoryOwner": "0x0Ed9587B64265a751656bEA4bC115be747fdc721",
+  "implementation": "0xaA744b45a202C18bF500f73496dDbe18Ead7A3b1",
+  "indexerStartBlock": 165991575
+}

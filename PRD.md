@@ -143,7 +143,7 @@ Format: `REQ-<AREA>-nn` with one or more `AC-nn`. Every AC must be testable; its
 - **AC-18:** Adding or removing a Timekeeper requires the Q-Key and takes effect after the maximum delay. While the removal is pending, the Timekeeper being removed can still flag. Active Timekeepers plus pending additions never exceed 3.
 
 **REQ-TK-03 — Reference Timekeeper bot.**
-- **AC-19:** For every confirmed `WithdrawRequested` on a subscribed vault, the bot sends exactly one notification per subscription within 2 minutes, containing a summary and a deep link to the request. The bot calls `flag` only when the configured rules match (new destination or amount above a threshold) and the bot address is a Timekeeper of that vault.
+- **AC-19:** For every confirmed `WithdrawRequested` on a subscribed vault, the bot sends exactly one notification per subscription within 2 minutes, containing a summary and a deep link to the request. The bot calls `flag` only when the configured rules match (new destination or amount above a threshold) and the bot address is a Timekeeper of that vault. On chain 46630, "confirmed" means included by the sequencer and at least 10 blocks deep (DR-27); events not yet covered by the `safe` tag are labelled unconfirmed in the UI.
 
 ### 7.6 Execute (EXE)
 
