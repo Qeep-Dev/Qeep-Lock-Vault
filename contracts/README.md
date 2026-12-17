@@ -63,6 +63,55 @@ forge verify-contract <implementation> src/QVault.sol:QVault --chain 46630 \
 block number, so the script records `indexerStartBlock` from the endpoint's `eth_blockNumber` before broadcasting.
 The simulation on December 17, 2026 estimated 5,614,606 gas, about 0.000112 ETH at 0.01 gwei.
 
+### Testnet smoke test (`script/SmokeTest.s.sol`)
+
+Runs the vault lifecycle against the deployed factory in two stages, because `execute` needs the Drip to end
+(1 hour plus a 60-second Timekeeper flag). The Q-Key is the **public** test seed `qkey-a`: anyone can sign for this
+vault, so it only holds dust (0.0002 ETH). The broadcaster is the vault creator, cancel-only address, Timekeeper, and
+executor; the Backup address must differ from it. State goes to `deployments/<chainId>-smoke.json`.
+
+```bash
+export SMOKE_BACKUP=0x0Ed9587B64265a751656bEA4bC115be747fdc721
+# Stage 1: create, deposit, request x3, flag, cancel (Q-Key), cancel (cancel-only), queue + cancel two changes
+SMOKE_STAGE=1 forge script script/SmokeTest.s.sol:SmokeTest --rpc-url robinhood_testnet \
+  --account qeep-testnet-deployer --sender 0x632a6495befc54Eee6C569C9f56127a4321Cf223 --broadcast --slow
+# Stage 2, after executeAfter in the smoke file: execute, then Spill
+SMOKE_STAGE=2 forge script script/SmokeTest.s.sol:SmokeTest --rpc-url robinhood_testnet \
+  --account qeep-testnet-deployer --sender 0x632a6495befc54Eee6C569C9f56127a4321Cf223 --broadcast --slow \
+  --gas-estimate-multiplier 300
+```
+
+Spill needs about 233,000 gas left before each asset (DR-14), so a gas limit set from gas *used* plus 30% reverts with
+`InsufficientGas()`. Stage 2 therefore uses a 3x multiplier. The live app must set the Spill gas limit from
+`eth_estimateGas` (which searches for the limit that succeeds) plus a margin, never from gas used.
+
+Local fork rehearsal (December 17, 2026, anvil fork of 46630, no broadcast to the network): both stages passed; gas
+used per transaction: createVault 291,274; deposit 27,328; requestWithdraw 342,962 / 286,539 / 295,661; flag 45,906;
+cancel 220,640; cancelByAddress 42,641; queueChange 289,909 / 283,434; cancelChange 226,516; cancelChangeByAddress
+52,888; execute 77,148; spill (ETH only) 231,420. The Backup address received exactly the 0.0002 ETH deposit.
+
+Testnet run on chain 46630 (December 17, 2026, user-authorized broadcast): all 14 transactions succeeded. Vault
+`0x345839F49550C307612684d81816c9773052E3C0`. Stage 1 in blocks 165,995,202–165,995,385; stage 2 in blocks
+166,012,512 (`execute`) and 166,012,517 (`spill`). Receipt gas (includes the 21,000 base cost and calldata;
+`gasUsedForL1` was 0 because the L1 calldata price was 0):
+
+| Transaction | Gas |
+| --- | ---: |
+| `createVault` (1 Timekeeper) | 291,274 |
+| Deposit ETH | 27,328 |
+| `requestWithdraw` ETH (1st / 2nd / 3rd) | 354,263 / 286,575 / 279,734 |
+| `flag` | 45,906 |
+| `cancel` with the Q-Key | 218,387 |
+| `cancelByAddress` | 42,641 |
+| `queueChange` BACKUP / TK_ADD | 280,909 / 297,180 |
+| `cancelChange` with the Q-Key | 228,757 |
+| `cancelChangeByAddress` | 52,888 |
+| `execute` ETH | 77,148 |
+| `spill` (ETH only) | 229,155 |
+
+Total 2,712,145 gas, about 0.000027 ETH at 0.01 gwei. After stage 2 the vault balance is 0, request 1 is executed, and
+the Backup address received the whole 0.0002 ETH deposit (0.00005 through `execute`, 0.00015 through Spill).
+
 ## Gas (AC-37, local)
 
 Measured with `forge test --match-contract GasTest` (`snapshots/GasTest.json`), solc 0.8.28, optimizer 200 runs, EVM `shanghai`. Figures are EVM execution gas of the call. They exclude the 21,000 base cost, calldata gas, and the Arbitrum Orbit L1 data fee, which is measured on chain 46630 in step 3.5. A Q-Key action carries about 2.5 KB of calldata (`spill`: 2,532 bytes, `requestWithdraw`: 2,660 bytes).
