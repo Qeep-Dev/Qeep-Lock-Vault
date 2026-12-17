@@ -1,7 +1,10 @@
 /*
  * CLI:
  *   pnpm indexer:run -- --fixture basic [--once]   seed a non-production schema from the fixture chain
- *   pnpm indexer:run                               RPC mode (P3: needs DR-40/DR-51 endpoints)
+ *   pnpm indexer:run [-- --once]                   RPC mode: INDEXER_RPC_URL (or QEEP_TESTNET_RPC_URL), INDEXER_CHAIN_ID,
+ *                                                  INDEXER_FACTORY_ADDRESS, INDEXER_START_BLOCK, optional INDEXER_CONFIRMATION
+ *                                                  (safe|head), INDEXER_CONFIRMATION_DEPTH, INDEXER_REORG_WINDOW,
+ *                                                  INDEXER_RPC_BATCH, INDEXER_MAX_RPS, INDEXER_MAX_LOG_RANGE, INDEXER_POLL_MS
  *   pnpm indexer:rebuild -- --chain <id>           clear derived rows and replay canonical events
  * Reads DATABASE_URL and QEEP_DB_SCHEMA from the environment or services/.env.local.
  */
@@ -12,6 +15,8 @@ import { basicLifecycle, INDEXER_CONFIG, newChain } from '../fixtures/scenarios'
 import { rebuildChain } from './derive';
 import { Indexer } from './ingest';
 import { runLoop } from './loop';
+import { RpcChainSource } from './rpc-source';
+import type { Hex } from '@qeep/db';
 
 const envFile = fileURLToPath(new URL('../../.env.local', import.meta.url));
 if (!process.env.DATABASE_URL && existsSync(envFile)) process.loadEnvFile(envFile);
@@ -31,6 +36,52 @@ const url = process.env.DATABASE_URL || fail('DATABASE_URL is not set (services/
 const schema = schemaName();
 const h = connectPg(url, schema);
 
+function intEnv(name: string, fallback?: number): number {
+  const raw = process.env[name];
+  if (raw === undefined || raw === '') {
+    if (fallback === undefined) fail(`${name} is not set (services/.env.local).`);
+    return fallback;
+  }
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 0) fail(`${name} must be a non-negative integer.`);
+  return n;
+}
+
+async function runRpc(once: boolean) {
+  const rpcUrl = process.env.INDEXER_RPC_URL || process.env.QEEP_TESTNET_RPC_URL || fail('INDEXER_RPC_URL is not set (services/.env.local).');
+  const factory = (process.env.INDEXER_FACTORY_ADDRESS ?? '').toLowerCase();
+  if (!/^0x[0-9a-f]{40}$/.test(factory)) fail('INDEXER_FACTORY_ADDRESS must be the factory address from deployments/<chainId>.json.');
+  const confirmation = process.env.INDEXER_CONFIRMATION || 'safe';
+  if (confirmation !== 'safe' && confirmation !== 'head') fail('INDEXER_CONFIRMATION must be "safe" or "head".');
+  const chainId = intEnv('INDEXER_CHAIN_ID');
+  const batch = intEnv('INDEXER_RPC_BATCH', 0);
+  const maxLogRange = intEnv('INDEXER_MAX_LOG_RANGE', 0);
+  const maxRps = intEnv('INDEXER_MAX_RPS', 0);
+  const src = await RpcChainSource.connect(rpcUrl, chainId, {
+    batch: batch || undefined,
+    maxLogRange: maxLogRange || undefined,
+    maxRequestsPerSecond: maxRps || undefined,
+  });
+  const ix = new Indexer(h, src, {
+    chainId,
+    factory: factory as Hex,
+    startBlock: intEnv('INDEXER_START_BLOCK'),
+    confirmation,
+    fallbackDepth: intEnv('INDEXER_CONFIRMATION_DEPTH', 20),
+    reorgWindow: intEnv('INDEXER_REORG_WINDOW', 256),
+    log: console.log,
+  });
+  console.log(`Indexing chain ${chainId} into "${schema}" (confirmation ${confirmation}).`);
+  if (once) {
+    const steps = await ix.runUntilIdle();
+    console.log(`Caught up: ${steps.length} steps, checkpoint ${(await ix.checkpoint())?.block}.`);
+    return;
+  }
+  const stop = new AbortController();
+  for (const sig of ['SIGINT', 'SIGTERM'] as const) process.once(sig, () => stop.abort());
+  await runLoop(ix, { pollMs: intEnv('INDEXER_POLL_MS', 2000), signal: stop.signal });
+}
+
 try {
   if (cmd === 'run') {
     const fixture = flag('fixture');
@@ -41,9 +92,7 @@ try {
       const steps = await ix.runUntilIdle();
       console.log(`Fixture indexed into "${schema}": ${steps.length} steps, checkpoint ${(await ix.checkpoint())?.block}. Data is marked simulated (source_kind=fixture).`);
     } else {
-      fail('RPC indexing is not available in Phase 2. It needs the compiled ABI and chain endpoints (P3, DR-40, DR-51).');
-      // P3: const ix = new Indexer(h, new RpcChainSource(...), config); await runLoop(ix, { pollMs: 2000 });
-      void runLoop;
+      await runRpc(rest.includes('--once'));
     }
   } else if (cmd === 'rebuild') {
     const chainId = Number(flag('chain') ?? process.env.INDEXER_CHAIN_ID);

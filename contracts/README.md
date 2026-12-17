@@ -32,6 +32,37 @@ pnpm --filter @qeep/sdk gen-vectors          # after any change to the hash or d
 
 The tests read the shared vectors in `packages/sdk/test-vectors` (public test seeds only; never use them for assets).
 
+## Testnet deployment (chain 46630, Phase 3 step 3.5)
+
+Broadcast only after the user's explicit authorization. The key holder runs the broadcast with their own keystore; the
+password is typed into the terminal prompt only. Network facts: CLAUDE.md section 10.5.
+
+```bash
+export PATH="$HOME/.foundry/bin:$PATH"
+set -a; . ../services/.env.local; set +a              # QEEP_TESTNET_RPC_URL
+export QEEP_FACTORY_OWNER=0x0Ed9587B64265a751656bEA4bC115be747fdc721
+export QEEP_COMMIT=$(git rev-parse --short HEAD)
+
+# 1. Simulation (no broadcast): writes deployments/46630.dry-run.json (ignored by Git)
+forge script script/Deploy.s.sol:Deploy --rpc-url robinhood_testnet \
+  --sender 0x632a6495befc54Eee6C569C9f56127a4321Cf223
+
+# 2. Broadcast (authorized runs only): writes deployments/46630.json
+forge script script/Deploy.s.sol:Deploy --rpc-url robinhood_testnet \
+  --account qeep-testnet-deployer --sender 0x632a6495befc54Eee6C569C9f56127a4321Cf223 --broadcast
+
+# 3. Source verification on Blockscout (no API key)
+forge verify-contract <factory> src/QVaultFactory.sol:QVaultFactory --chain 46630 \
+  --verifier blockscout --verifier-url https://explorer.testnet.chain.robinhood.com/api/ \
+  --constructor-args $(cast abi-encode "constructor(address,address[])" $QEEP_FACTORY_OWNER "[]")
+forge verify-contract <implementation> src/QVault.sol:QVault --chain 46630 \
+  --verifier blockscout --verifier-url https://explorer.testnet.chain.robinhood.com/api/
+```
+
+`Deploy.s.sol` refuses chain 4663 (mainnet preparation is deferred, DR-67). On Arbitrum chains `block.number` is the L1
+block number, so the script records `indexerStartBlock` from the endpoint's `eth_blockNumber` before broadcasting.
+The simulation on December 17, 2026 estimated 5,614,606 gas, about 0.000112 ETH at 0.01 gwei.
+
 ## Gas (AC-37, local)
 
 Measured with `forge test --match-contract GasTest` (`snapshots/GasTest.json`), solc 0.8.28, optimizer 200 runs, EVM `shanghai`. Figures are EVM execution gas of the call. They exclude the 21,000 base cost, calldata gas, and the Arbitrum Orbit L1 data fee, which is measured on chain 46630 in step 3.5. A Q-Key action carries about 2.5 KB of calldata (`spill`: 2,532 bytes, `requestWithdraw`: 2,660 bytes).

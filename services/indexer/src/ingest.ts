@@ -10,7 +10,9 @@
  * - Before each batch the first block's parent hash is compared with the stored hash. On a mismatch the
  *   indexer walks back to the common ancestor, marks later events removed, rebuilds derived rows for the
  *   affected vaults from canonical events, and rewinds the checkpoint, in one transaction.
- * - Only blocks up to the `safe` tag (fallback: head - fallbackDepth) are indexed (DR-27).
+ * - Confirmation (DR-27): `safe` mode indexes up to the `safe` tag (fallback: head - fallbackDepth); `head` mode
+ *   indexes up to head - fallbackDepth for chains whose `safe` tag lags by minutes (Arbitrum Orbit, chain 46630).
+ *   In both modes the status row records the real `safe` tag so readers can label newer events unconfirmed.
  * - A transaction-scoped advisory lock keeps one writer per chain.
  */
 import { rows, tables, withTx, type Db, type DbHandle, type Hex } from '@qeep/db';
@@ -32,8 +34,12 @@ export interface IndexerConfig {
   /** First block to index when no checkpoint exists (factory deployment block). */
   startBlock: number;
   batchSize?: number;
-  /** Used when the source has no `safe` tag (DR-27). */
+  /** Used when the source has no `safe` tag, and as the head distance in `head` mode (DR-27). */
   fallbackDepth?: number;
+  /** `safe` (default) or `head` (index near the head; reorg detection still applies). */
+  confirmation?: 'safe' | 'head';
+  /** Stored block hashes for reorg detection (default 256). Use more blocks in `head` mode. */
+  reorgWindow?: number;
   /** Test hook: called inside the batch transaction after events are written, before the checkpoint. */
   faultHook?: (stage: 'after-events') => void | Promise<void>;
   log?: (msg: string) => void;
@@ -98,11 +104,13 @@ export class Indexer {
   /** Processes at most one batch (or one reorg). Call repeatedly; see runUntilIdle. */
   async runOnce(): Promise<RunResult> {
     const head = await this.src.head();
-    const safe = Math.min(head, (await this.src.safe()) ?? Math.max(0, head - (this.cfg.fallbackDepth ?? 20)));
+    const byDepth = Math.max(0, head - (this.cfg.fallbackDepth ?? 20));
+    const safe = Math.min(head, (await this.src.safe()) ?? byDepth);
+    const target = this.cfg.confirmation === 'head' ? byDepth : safe;
     const cp = await this.checkpoint();
     const from = cp ? cp.block + 1 : this.cfg.startBlock;
 
-    if (from > safe) {
+    if (from > target) {
       await withTx(this.h, async (tx) => {
         await this.lock(tx);
         const [b] = cp ? await tx.select().from(indexedBlock).where(and(eq(indexedBlock.chainId, this.cfg.chainId), eq(indexedBlock.number, cp.block))) : [];
@@ -111,7 +119,7 @@ export class Indexer {
       return { kind: 'idle', indexedTo: cp?.block ?? null, head, safe };
     }
 
-    const to = Math.min(safe, from + this.batchSize - 1);
+    const to = Math.min(target, from + this.batchSize - 1);
     let headers: BlockHeader[];
     let decoded: DecodedEvent[];
     try {
@@ -182,7 +190,7 @@ export class Indexer {
 
       await this.cfg.faultHook?.('after-events');
 
-      await tx.delete(indexedBlock).where(and(eq(indexedBlock.chainId, this.cfg.chainId), lt(indexedBlock.number, last.number - REORG_WINDOW + 1)));
+      await tx.delete(indexedBlock).where(and(eq(indexedBlock.chainId, this.cfg.chainId), lt(indexedBlock.number, last.number - (this.cfg.reorgWindow ?? REORG_WINDOW) + 1)));
       for (const stream of STREAMS)
         await tx
           .insert(indexerCheckpoint)
@@ -197,7 +205,7 @@ export class Indexer {
     });
   }
 
-  /** Runs until the indexer reaches the safe block. Returns every step for inspection. */
+  /** Runs until the indexer reaches its target block (safe tag or head - depth). Returns every step for inspection. */
   async runUntilIdle(maxSteps = 10_000): Promise<RunResult[]> {
     const out: RunResult[] = [];
     for (let i = 0; i < maxSteps; i++) {

@@ -281,6 +281,28 @@ describe('confirmation depth (DR-27)', () => {
     await ix2.runUntilIdle();
     expect((await ix2.checkpoint())?.block).toBe(11);
   });
+
+  it('head mode indexes past a lagging safe tag and still records the real safe block (chain 46630)', async () => {
+    const h = await db();
+    const chain = basicLifecycle(newChain(), 0); // head = 12
+    chain.safeDepth = 8; // safe = 4: a slow safe tag
+    const ix = new Indexer(h, chain, { ...INDEXER_CONFIG, confirmation: 'head', fallbackDepth: 1 });
+    const steps = await ix.runUntilIdle();
+    expect((await ix.checkpoint())?.block).toBe(11);
+    expect(steps.at(-1)).toMatchObject({ kind: 'idle', head: 12, safe: 4 });
+    const [status] = await withTx(h, (tx) => tx.select().from(tables.indexerStatus), { readOnly: true });
+    expect(status).toMatchObject({ headBlock: 12, safeBlock: 4, indexedBlock: 11 });
+  });
+
+  it('keeps reorgWindow block hashes for reorg detection', async () => {
+    const h = await db();
+    const chain = basicLifecycle(newChain(), 0); // head = 12
+    chain.safeDepth = 0;
+    const ix = new Indexer(h, chain, { ...INDEXER_CONFIG, reorgWindow: 5 });
+    await ix.runUntilIdle();
+    const kept = await withTx(h, (tx) => tx.select({ n: tables.indexedBlock.number }).from(tables.indexedBlock), { readOnly: true });
+    expect(kept.map((r) => r.n).sort((a, b) => a - b)).toEqual([8, 9, 10, 11, 12]);
+  });
 });
 
 describe('reorgs (AC-36, fixture part)', () => {
