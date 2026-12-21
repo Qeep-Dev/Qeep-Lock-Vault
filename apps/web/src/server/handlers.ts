@@ -211,6 +211,8 @@ export const handleCreateSubscription = (req: Request, _p: Params, deps: Deps) =
         data: {
           id: created.id,
           startLink: `https://t.me/${deps.env.telegramBot}?start=${created.startToken}`,
+          // Same one-time token: the first chat that sends it (private or group) becomes the target.
+          startGroupLink: `https://t.me/${deps.env.telegramBot}?startgroup=${created.startToken}`,
           startLinkExpiresAt: created.startTokenExpiresAt.toISOString(),
           managementToken: created.managementToken,
         },

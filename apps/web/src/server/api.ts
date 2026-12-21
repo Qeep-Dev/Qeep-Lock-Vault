@@ -112,7 +112,8 @@ export type ErrorCode =
   | 'notifications_unavailable'
   | 'rate_limited'
   | 'payload_too_large'
-  | 'unsupported_media_type';
+  | 'unsupported_media_type'
+  | 'unauthorized';
 
 export function apiError(status: number, code: ErrorCode, message: string, meta?: Meta, extra: Record<string, string> = {}): Response {
   return json(meta ? { error: { code, message }, meta } : { error: { code, message } }, status, 'no-store', extra);

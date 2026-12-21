@@ -1,14 +1,17 @@
 /*
  * CLI: pnpm timekeeper:run [-- --once]
- * Plans notification jobs and flag intents from indexed events, then delivers due jobs through the
- * log transport (DR-44 pending: no Telegram bot is provisioned). Reads services/.env.local.
+ * Plans notification jobs and flag intents from indexed events, then delivers due jobs.
+ * Transport: TIMEKEEPER_TRANSPORT=telegram|log. The default is telegram when TELEGRAM_BOT_TOKEN is set,
+ * otherwise log. The log transport marks jobs as sent, so never run it against a shared schema that has
+ * real subscribers. Reads services/.env.local when DATABASE_URL is not already set.
  */
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { connectPg, isAddress, loadTargetKey, parseRules, schemaName, type Hex } from '@qeep/db';
+import { connectPg, expireStartTokens, isAddress, loadTargetKey, parseRules, schemaName, type Hex } from '@qeep/db';
 import { deliverDue } from './deliver';
 import { planNotifications } from './plan';
-import { LogTransport } from './transport';
+import { TelegramTransport } from './telegram';
+import { LogTransport, type Transport } from './transport';
 
 const envFile = fileURLToPath(new URL('../../.env.local', import.meta.url));
 if (!process.env.DATABASE_URL && existsSync(envFile)) process.loadEnvFile(envFile);
@@ -31,15 +34,35 @@ if (process.env.TIMEKEEPER_FLAG_RULES) {
 }
 const once = process.argv.includes('--once');
 const h = connectPg(url, schemaName());
-const transport = new LogTransport();
+const mode = process.env.TIMEKEEPER_TRANSPORT || (process.env.TELEGRAM_BOT_TOKEN ? 'telegram' : 'log');
+let transport: Transport;
+if (mode === 'telegram') {
+  const token = process.env.TELEGRAM_BOT_TOKEN || fail('TIMEKEEPER_TRANSPORT=telegram needs TELEGRAM_BOT_TOKEN.');
+  try {
+    transport = new TelegramTransport({ token });
+  } catch (err) {
+    fail(err instanceof Error ? err.message : String(err));
+  }
+} else if (mode === 'log') {
+  transport = new LogTransport();
+} else {
+  fail('TIMEKEEPER_TRANSPORT must be "telegram" or "log".');
+}
+console.log(`[timekeeper] chain ${chainId}, transport ${mode}`);
+let stop = false;
+for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => (stop = true));
 
 try {
   do {
     const p = await planNotifications(h, { chainId, botAddress: bot as Hex | null, flagRules, linkOrigin: process.env.NOTIFY_LINK_ORIGIN || null });
     const d = await deliverDue(h, transport, { key });
-    console.log(`[timekeeper] planned ${p.jobs} jobs and ${p.intents} flag intents from ${p.events} events; delivery ${JSON.stringify(d)}`);
-    if (!once) await new Promise((r) => setTimeout(r, Number(process.env.TIMEKEEPER_POLL_MS || 5000)));
-  } while (!once);
+    const expired = await expireStartTokens(h);
+    if (once || p.events || p.jobs || p.intents || d.sent || d.retried || d.dropped || d.skipped || expired)
+      console.log(
+        `[timekeeper] planned ${p.jobs} jobs and ${p.intents} flag intents from ${p.events} events; delivery ${JSON.stringify(d)}; expired opt-ins ${expired}`,
+      );
+    if (!once && !stop) await new Promise((r) => setTimeout(r, Number(process.env.TIMEKEEPER_POLL_MS || 5000)));
+  } while (!once && !stop);
 } finally {
   await h.close();
 }
