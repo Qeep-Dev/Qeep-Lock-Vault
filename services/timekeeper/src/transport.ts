@@ -1,6 +1,5 @@
 /*
- * Notification transports. P2 ships a log transport (local) and a mock transport (tests). The Telegram
- * transport needs a provisioned bot (DR-44) and is a separate integration step.
+ * Notification transports: log (local runs), mock (tests), and Telegram (`telegram.ts`, DR-44).
  * Message content is public on-chain data plus a deep link (AC-45). Targets never reach logs.
  */
 export interface NotificationPayload {
