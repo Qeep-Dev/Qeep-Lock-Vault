@@ -405,6 +405,7 @@ Configuration variables. Frontend (P1): `NEXT_PUBLIC_QEEP_ENV` (`dev` \| `demo` 
 3. Write `deployments/46630.json` (addresses, deployment block, commit, parameters).
 4. Smoke test: create a vault, deposit, request, cancel, flag, execute, Spill on testnet.
 5. Update the gas table in the README.
+6. Hosted workers on Railway (DR-43), project `qeep-testnet`, region Southeast Asia (Singapore), one service per worker built from the repository root with Railpack. Each service points its config-as-code path at its own file: `services/indexer/railway.json` (start `pnpm --filter @qeep/indexer exec tsx src/cli.ts run`) and `services/timekeeper/railway.json` (start `pnpm --filter @qeep/timekeeper exec tsx src/cli.ts`). Both run one replica and restart on failure; the indexer must stay a single writer. Variables come from `services/.env.example` and are set in the Railway dashboard only; `DATABASE_URL` uses the Supabase session pooler (IPv4), and `DATABASE_SSL_CA_FILE` resolves relative to the repository root. `RAILPACK_NODE_VERSION=22` pins Node 22, because the root `engines` range (`>=22.11.0`) would otherwise allow a newer major. The Timekeeper service starts only after the Telegram transport exists (DR-44); until then it would mark jobs delivered through the log transport.
 
 ### 15.2 Mainnet rehearsal, independent of the token CA
 
