@@ -40,6 +40,13 @@ export interface IndexerConfig {
   confirmation?: 'safe' | 'head';
   /** Stored block hashes for reorg detection (default 256). Use more blocks in `head` mode. */
   reorgWindow?: number;
+  /**
+   * Sparse catch-up range for blocks at or below the `safe` tag (0 or unset = off). Such blocks are posted
+   * to L1 and cannot reorg, so the indexer reads logs for up to this many blocks per step and fetches
+   * headers only for blocks that carry an event plus the last block of the range. Every fetched header is
+   * checked against its logs, and the checkpoint block is re-checked before the step.
+   */
+  catchUpBatch?: number;
   /** Test hook: called inside the batch transaction after events are written, before the checkpoint. */
   faultHook?: (stage: 'after-events') => void | Promise<void>;
   log?: (msg: string) => void;
@@ -58,6 +65,7 @@ const padTopic = (addr: string) => `0x${addr.slice(2).toLowerCase().padStart(64,
 
 export class Indexer {
   private batchSize: number;
+  private catchUpBatch: number;
   constructor(
     private h: DbHandle,
     private src: ChainSource,
@@ -65,6 +73,7 @@ export class Indexer {
   ) {
     if (src.chainId !== cfg.chainId) throw new Error(`Source chain ${src.chainId} does not match config chain ${cfg.chainId}`);
     this.batchSize = cfg.batchSize ?? 500;
+    this.catchUpBatch = cfg.catchUpBatch ?? 0;
   }
 
   private log(msg: string) {
@@ -119,18 +128,37 @@ export class Indexer {
       return { kind: 'idle', indexedTo: cp?.block ?? null, head, safe };
     }
 
-    const to = Math.min(target, from + this.batchSize - 1);
+    const sparse = this.catchUpBatch > this.batchSize && from + this.batchSize - 1 <= safe;
+    const to = sparse ? Math.min(safe, from + this.catchUpBatch - 1) : Math.min(target, from + this.batchSize - 1);
     let headers: BlockHeader[];
     let decoded: DecodedEvent[];
     try {
-      headers = await this.src.blocks(from, to);
-      this.checkLinkage(headers, from, to);
-      if (cp && headers[0].parentHash !== cp.hash) return this.handleReorg(cp.block, head, safe);
-      decoded = await this.fetchEvents(from, to, headers);
+      if (sparse) {
+        if (cp) {
+          const [b] = await this.src.blocks(cp.block, cp.block);
+          if (!b || b.hash !== cp.hash) return this.handleReorg(cp.block, head, safe);
+        }
+        decoded = await this.fetchEvents(from, to, null);
+        headers = await this.sparseHeaders([...new Set([...decoded.map((e) => e.log.blockNumber), to])].sort((a, b) => a - b));
+        const hashes = new Map(headers.map((b) => [b.number, b.hash]));
+        for (const e of decoded)
+          if (hashes.get(e.log.blockNumber) !== e.log.blockHash)
+            throw new InconsistentSourceError(`Log in block ${e.log.blockNumber} has a non-canonical block hash`);
+      } else {
+        headers = await this.src.blocks(from, to);
+        this.checkLinkage(headers, from, to);
+        if (cp && headers[0].parentHash !== cp.hash) return this.handleReorg(cp.block, head, safe);
+        decoded = await this.fetchEvents(from, to, headers);
+      }
     } catch (err) {
-      if (err instanceof RangeTooLargeError && this.batchSize > 1) {
-        this.batchSize = Math.max(1, Math.floor(this.batchSize / 2));
-        this.log(`range too large, batch size now ${this.batchSize}`);
+      if (err instanceof RangeTooLargeError) {
+        if (sparse) {
+          this.catchUpBatch = Math.floor(this.catchUpBatch / 2);
+          this.log(`range too large, catch-up range now ${this.catchUpBatch}`);
+        } else if (this.batchSize > 1) {
+          this.batchSize = Math.max(1, Math.floor(this.batchSize / 2));
+          this.log(`range too large, batch size now ${this.batchSize}`);
+        }
       }
       throw err;
     }
@@ -200,7 +228,7 @@ export class Indexer {
             set: { blockNumber: last.number, blockHash: lc(last.hash), updatedAt: new Date() },
           });
       await this.writeStatus(tx, head, safe, last);
-      this.log(`indexed ${from}..${to}: ${inserted} new, ${duplicates} duplicate`);
+      this.log(`indexed ${from}..${to}${sparse ? ' (catch-up)' : ''}: ${inserted} new, ${duplicates} duplicate`);
       return { kind: 'batch', from, to, inserted, duplicates } as const;
     });
   }
@@ -224,10 +252,24 @@ export class Indexer {
     });
   }
 
-  private async fetchEvents(from: number, to: number, headers: BlockHeader[]): Promise<DecodedEvent[]> {
-    const hashes = new Map(headers.map((b) => [b.number, b.hash]));
+  /** Headers for the given block numbers (ascending), fetched a few at a time. */
+  private async sparseHeaders(numbers: number[]): Promise<BlockHeader[]> {
+    const out: BlockHeader[] = [];
+    for (let i = 0; i < numbers.length; i += 10) {
+      const chunk = await Promise.all(numbers.slice(i, i + 10).map((n) => this.src.blocks(n, n)));
+      chunk.forEach((list, j) => {
+        if (list.length !== 1 || list[0].number !== numbers[i + j]) throw new InconsistentSourceError(`Missing header ${numbers[i + j]}`);
+        out.push(list[0]);
+      });
+    }
+    return out;
+  }
+
+  /** headers = null: the caller checks log block hashes after fetching the headers it needs (catch-up). */
+  private async fetchEvents(from: number, to: number, headers: BlockHeader[] | null): Promise<DecodedEvent[]> {
+    const hashes = headers ? new Map(headers.map((b) => [b.number, b.hash])) : null;
     const check = (l: RawLog) => {
-      if (hashes.get(l.blockNumber) !== l.blockHash) throw new InconsistentSourceError(`Log in block ${l.blockNumber} has a non-canonical block hash`);
+      if (hashes && hashes.get(l.blockNumber) !== l.blockHash) throw new InconsistentSourceError(`Log in block ${l.blockNumber} has a non-canonical block hash`);
       return l;
     };
     const decodeAll = (stream: Stream, list: RawLog[]) =>

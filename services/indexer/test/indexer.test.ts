@@ -305,6 +305,39 @@ describe('confirmation depth (DR-27)', () => {
   });
 });
 
+describe('sparse catch-up below the safe tag', () => {
+  it('produces the same events and vault rows as full batches, then continues with full batches', async () => {
+    const snapshot = async (h: DbHandle) =>
+      withTx(
+        h,
+        async (tx) => ({
+          events: (await tx.select().from(tables.vaultEvent)).map((e) => `${e.blockNumber}:${e.logIndex}:${e.name}:${e.blockHash}:${e.blockTime.toISOString()}`).sort(),
+          vaults: (await tx.select().from(tables.vault)).map((v) => JSON.stringify({ ...v, updatedAt: undefined })).sort(),
+        }),
+        { readOnly: true },
+      );
+    const build = () => {
+      const c = basicLifecycle(newChain(), 0);
+      c.mineEmpty(40, 'main');
+      c.safeDepth = 6;
+      return c;
+    };
+    const fullDb = await db();
+    const full = new Indexer(fullDb, build(), { ...INDEXER_CONFIG, batchSize: 4, confirmation: 'head', fallbackDepth: 1 });
+    await full.runUntilIdle();
+
+    const sparseDb = await db();
+    const lines: string[] = [];
+    const sparse = new Indexer(sparseDb, build(), { ...INDEXER_CONFIG, batchSize: 4, confirmation: 'head', fallbackDepth: 1, catchUpBatch: 20, log: (m) => lines.push(m) });
+    await sparse.runUntilIdle();
+
+    expect((await sparse.checkpoint())?.block).toBe((await full.checkpoint())?.block);
+    expect(await snapshot(sparseDb)).toEqual(await snapshot(fullDb));
+    expect(lines.some((l) => l.includes('(catch-up)'))).toBe(true);
+    expect(lines.some((l) => /indexed \d+\.\.\d+: /.test(l))).toBe(true);
+  });
+});
+
 describe('reorgs (AC-36, fixture part)', () => {
   /** Builds the lifecycle up to block 9, then a branch that differs from block 10 on. */
   function forkedChains() {

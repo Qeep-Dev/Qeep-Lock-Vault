@@ -69,6 +69,8 @@ async function runRpc(once: boolean) {
     confirmation,
     fallbackDepth: intEnv('INDEXER_CONFIRMATION_DEPTH', 20),
     reorgWindow: intEnv('INDEXER_REORG_WINDOW', 256),
+    // Blocks at or below `safe` cannot reorg; read them in large sparse steps (0 turns this off).
+    catchUpBatch: intEnv('INDEXER_CATCHUP_BATCH', 50_000),
     log: console.log,
   });
   console.log(`Indexing chain ${chainId} into "${schema}" (confirmation ${confirmation}).`);
