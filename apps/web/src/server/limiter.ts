@@ -15,7 +15,8 @@ export type LimitScope = 'read' | 'write';
 
 const WINDOW_MS = 60_000;
 const READ_BATCH = 10;
-const TIMEOUT_MS = 800;
+/** One database round trip between distant regions is about 250 ms; the rest covers opening a connection. */
+const TIMEOUT_MS = 1500;
 const KEEP_MS = 10 * WINDOW_MS;
 
 interface Local {
