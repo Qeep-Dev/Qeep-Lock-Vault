@@ -32,4 +32,6 @@ export const METADATA_BASE = new URL(SITE_URL ?? 'http://localhost:3000');
 export const SITE_TITLE = 'QEEP · Qeep it. Even from quantum.';
 /** Approved prototype copy (qeep-v2x1.html, meta description), valid for the Demo environment. */
 export const SITE_DESCRIPTION =
-  'QEEP is a personal vault with hash-based authorization and a withdrawal delay you control. Design prototype with fictional data.';
+  QEEP_ENV === 'testnet'
+    ? 'QEEP is a personal vault with hash-based authorization and a withdrawal delay you control. Running on Robinhood Chain testnet with test assets only.'
+    : 'QEEP is a personal vault with hash-based authorization and a withdrawal delay you control. Design prototype with fictional data.';

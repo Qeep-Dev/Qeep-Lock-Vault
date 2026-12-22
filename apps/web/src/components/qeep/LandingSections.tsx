@@ -5,6 +5,7 @@
  */
 import type { CSSProperties } from 'react';
 import type { LandingHtml } from '@/demo/templates';
+import { ENV_COPY } from '@/config/envCopy';
 export function Island({ launchHref }: { launchHref: string }) {
   return (
     <>
@@ -1388,9 +1389,9 @@ export function Honest() {
               </li>
               <li data-rv style={{ '--i': '4' } as CSSProperties}>
                 <b>
-                  Released.
+                  {ENV_COPY ? ENV_COPY.notReleased.b : 'Released.'}
                 </b>
-                {' '}This is a design prototype, and an external review comes before any mainnet beta.
+                {' '}{ENV_COPY ? ENV_COPY.notReleased.text : 'This is a design prototype, and an external review comes before any mainnet beta.'}
               </li>
             </ul>
           </div>
@@ -1410,13 +1411,13 @@ export function Roadmap() {
               Where this is going.
             </h2>
             <p data-rv style={{ '--i': '1' } as CSSProperties}>
-              This page is a design prototype. The build is planned in three milestones, and mainnet comes only after an external review.
+              {ENV_COPY ? ENV_COPY.roadmapLede : 'This page is a design prototype. The build is planned in three milestones, and mainnet comes only after an external review.'}
             </p>
           </div>
           <ol className="road__list">
-            <li className="road__item is-now" data-rv style={{ '--i': '0' } as CSSProperties}>
+            <li className={'road__item' + (ENV_COPY ? '' : ' is-now')} data-rv style={{ '--i': '0' } as CSSProperties}>
               <span className="road__tag">
-                Now
+                {ENV_COPY ? 'Done' : 'Now'}
               </span>
               <h3>
                 Design prototype
@@ -1436,9 +1437,9 @@ export function Roadmap() {
                 Vault, factory, and the WOTS+ verifier, with gas benchmarks and a testnet deployment.
               </p>
             </li>
-            <li className="road__item" data-rv style={{ '--i': '2' } as CSSProperties}>
+            <li className={'road__item' + (ENV_COPY ? ' is-now' : '')} data-rv style={{ '--i': '2' } as CSSProperties}>
               <span className="road__tag">
-                M2
+                {ENV_COPY ? 'Now' : 'M2'}
               </span>
               <h3>
                 Tools and app
@@ -1622,7 +1623,7 @@ export function Footer({ html }: { html: LandingHtml }) {
         </div>
         <div className="wrap footer__base">
           <p>
-            QEEP design prototype, 2026. Fictional data, no wallet connection, no real transactions. Built on Robinhood Chain. QEEP is not affiliated with Robinhood.
+            {ENV_COPY ? ENV_COPY.footer : 'QEEP design prototype, 2026. Fictional data, no wallet connection, no real transactions. Built on Robinhood Chain. QEEP is not affiliated with Robinhood.'}
           </p>
           <div className="footer__ctl">
             <button type="button" id="motionToggle" data-action="motion-toggle" aria-pressed="false">

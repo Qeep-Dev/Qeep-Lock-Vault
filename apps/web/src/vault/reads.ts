@@ -1,0 +1,253 @@
+/*
+ * Live vault reads. Vault state, requests, pending changes, balances, and the leaf bitmap come from the chain
+ * through the app's RPC (DR-04, UF-18: "read directly from the chain"). The indexer API supplies only the
+ * sync status (XS-03), activity history, and the root lookup used by restore (UF-06).
+ */
+import { decodeAbiParameters, erc20Abi, getAddress, zeroAddress, type Address, type Hex } from 'viem';
+import { qVaultAbi, qVaultFactoryAbi, CHANGE_KIND_BY_ID } from '@qeep/abi';
+import { LEAVES } from '@qeep/sdk';
+import { LIVE_NETWORK } from './chain';
+import { readClient } from './wagmi';
+
+export interface VaultConfig {
+  root: Hex;
+  pubSeed: Hex;
+  keyEpoch: bigint;
+  requestEpoch: bigint;
+  nonce: bigint;
+  defaultDrip: bigint;
+  backup: Address;
+  cancelAddr: Address | null;
+  timekeepers: Address[];
+  assets: Address[];
+}
+
+export interface AssetBalance {
+  asset: Address;
+  symbol: string;
+  decimals: number;
+  amount: bigint;
+}
+
+export type RequestState = 'pending' | 'ready' | 'cancelled' | 'executed' | 'spilled';
+
+export interface LiveRequest {
+  id: bigint;
+  asset: Address;
+  to: Address;
+  amount: bigint;
+  executeAfter: bigint;
+  flagged: boolean;
+  epoch: bigint;
+  state: RequestState;
+}
+
+export interface PendingChangeView {
+  kind: number;
+  name: (typeof CHANGE_KIND_BY_ID)[number];
+  effectiveAt: bigint;
+  data: Hex;
+  /** Address for address kinds, the new root for ROOT. */
+  value: string;
+  /** effectiveAt has passed: the chain already uses the new value (DR-21). */
+  inEffect: boolean;
+}
+
+export interface VaultSnapshot {
+  chainId: number;
+  address: Address;
+  blockNumber: bigint;
+  /** Latest block timestamp in seconds; countdowns use it, not the device clock (AC-14). */
+  timestamp: bigint;
+  config: VaultConfig;
+  keysUsed: number;
+  keysLeft: number;
+  balances: AssetBalance[];
+  requests: LiveRequest[];
+  pending: PendingChangeView[];
+  ethCap: bigint;
+  capUntil: bigint;
+}
+
+export class NotQeepVaultError extends Error {
+  constructor() {
+    super('This address is not a QEEP vault on this network.');
+    this.name = 'NotQeepVaultError';
+  }
+}
+
+const MAX_REQUESTS = 100n;
+
+const popcount = (x: bigint): number => {
+  let n = 0;
+  for (; x; x &= x - 1n) n++;
+  return n;
+};
+
+function net() {
+  if (!LIVE_NETWORK) throw new Error('This build has no live network');
+  return LIVE_NETWORK;
+}
+
+/** Checks that `address` is a clone created by this deployment's factory. */
+export async function assertQeepVault(address: Address): Promise<void> {
+  const c = readClient();
+  const code = await c.getCode({ address });
+  if (!code || code === '0x') throw new NotQeepVaultError();
+  let factory: Address;
+  try {
+    factory = await c.readContract({ address, abi: qVaultAbi, functionName: 'factory' });
+  } catch {
+    throw new NotQeepVaultError();
+  }
+  if (factory.toLowerCase() !== net().factory.toLowerCase()) throw new NotQeepVaultError();
+}
+
+async function assetMeta(asset: Address): Promise<{ symbol: string; decimals: number }> {
+  if (asset === zeroAddress) return { symbol: 'ETH', decimals: 18 };
+  const c = readClient();
+  const [symbol, decimals] = await Promise.all([
+    c.readContract({ address: asset, abi: erc20Abi, functionName: 'symbol' }).catch(() => 'TOKEN'),
+    c.readContract({ address: asset, abi: erc20Abi, functionName: 'decimals' }).catch(() => 18),
+  ]);
+  return { symbol: String(symbol).slice(0, 12), decimals: Number(decimals) };
+}
+
+const metaCache = new Map<string, Promise<{ symbol: string; decimals: number }>>();
+export function tokenMeta(asset: Address) {
+  const k = asset.toLowerCase();
+  if (!metaCache.has(k)) metaCache.set(k, assetMeta(asset));
+  return metaCache.get(k)!;
+}
+
+export function decodeChangeValue(kind: number, data: Hex): string {
+  if (!data || data === '0x') return '';
+  if (CHANGE_KIND_BY_ID[kind] === 'ROOT') return decodeAbiParameters([{ type: 'bytes32' }, { type: 'bytes32' }], data)[0];
+  return getAddress(decodeAbiParameters([{ type: 'address' }], data)[0]);
+}
+
+export async function readVault(address: Address): Promise<VaultSnapshot> {
+  const c = readClient();
+  const a = getAddress(address);
+  const [block, cfg, words, requestCount, ethCap, capUntil] = await Promise.all([
+    c.getBlock(),
+    c.readContract({ address: a, abi: qVaultAbi, functionName: 'currentConfig' }),
+    Promise.all([0n, 1n, 2n, 3n].map((w) => c.readContract({ address: a, abi: qVaultAbi, functionName: 'leafBitmap', args: [w] }))),
+    c.readContract({ address: a, abi: qVaultAbi, functionName: 'requestCount' }),
+    c.readContract({ address: a, abi: qVaultAbi, functionName: 'ethCap' }),
+    c.readContract({ address: a, abi: qVaultAbi, functionName: 'capUntil' }),
+  ]);
+  const config: VaultConfig = {
+    root: cfg.root,
+    pubSeed: cfg.pubSeed,
+    keyEpoch: cfg.keyEpoch,
+    requestEpoch: cfg.requestEpoch,
+    nonce: cfg.nonce,
+    defaultDrip: cfg.defaultDrip,
+    backup: cfg.backup,
+    cancelAddr: cfg.cancelAddr === zeroAddress ? null : cfg.cancelAddr,
+    timekeepers: [...cfg.timekeepers],
+    assets: [...cfg.assets],
+  };
+  const now = block.timestamp;
+
+  const first = requestCount > MAX_REQUESTS ? requestCount - MAX_REQUESTS + 1n : 1n;
+  const ids: bigint[] = [];
+  for (let id = requestCount; id >= first && id > 0n; id--) ids.push(id);
+
+  const [balances, rawRequests, rawPending] = await Promise.all([
+    Promise.all(
+      config.assets.map(async (asset) => {
+        const meta = await tokenMeta(asset);
+        const amount =
+          asset === zeroAddress
+            ? await c.getBalance({ address: a })
+            : await c.readContract({ address: asset, abi: erc20Abi, functionName: 'balanceOf', args: [a] }).catch(() => 0n);
+        return { asset, ...meta, amount };
+      }),
+    ),
+    Promise.all(ids.map((id) => c.readContract({ address: a, abi: qVaultAbi, functionName: 'request', args: [id] }))),
+    Promise.all(CHANGE_KIND_BY_ID.map((_, k) => c.readContract({ address: a, abi: qVaultAbi, functionName: 'pendingChange', args: [k] }))),
+  ]);
+
+  const requests: LiveRequest[] = rawRequests.map((r, i) => {
+    let state: RequestState;
+    if (r.status === 3) state = 'executed';
+    else if (r.status === 2) state = 'cancelled';
+    else if (r.epoch !== config.requestEpoch) state = 'spilled';
+    else state = now >= r.executeAfter ? 'ready' : 'pending';
+    return { id: ids[i], asset: r.asset, to: r.to, amount: r.amount, executeAfter: r.executeAfter, flagged: r.flagged, epoch: r.epoch, state };
+  });
+
+  const pending: PendingChangeView[] = [];
+  rawPending.forEach(([effectiveAt, data], kind) => {
+    if (effectiveAt === 0n) return;
+    pending.push({ kind, name: CHANGE_KIND_BY_ID[kind], effectiveAt, data, value: decodeChangeValue(kind, data), inEffect: effectiveAt <= now });
+  });
+
+  const keysUsed = words.reduce((n, w) => n + popcount(w), 0);
+  return {
+    chainId: net().chain.id,
+    address: a,
+    blockNumber: block.number,
+    timestamp: now,
+    config,
+    keysUsed,
+    keysLeft: LEAVES - keysUsed,
+    balances,
+    requests,
+    pending,
+    ethCap,
+    capUntil,
+  };
+}
+
+// ---------- Indexer API (sync status, activity, restore lookup) ----------
+
+export interface ApiStatus {
+  indexedBlock: number | null;
+  headBlock: number | null;
+  safeBlock: number | null;
+  lagSeconds: number | null;
+  freshness: 'fresh' | 'stale' | 'unknown' | string;
+}
+
+export interface ApiActivity {
+  kind: string;
+  event: string;
+  blockNumber: number;
+  blockTime: string;
+  txHash: Hex;
+  logIndex: number;
+  args: Record<string, unknown>;
+}
+
+async function api<T>(path: string): Promise<{ data: T; meta?: Record<string, unknown> } | null> {
+  try {
+    const res = await fetch(`/api/v1${path}`, { headers: { accept: 'application/json' }, cache: 'no-store' });
+    if (!res.ok) return null;
+    return (await res.json()) as { data: T };
+  } catch {
+    return null;
+  }
+}
+
+export const fetchStatus = async (): Promise<ApiStatus | null> => (await api<ApiStatus>(`/status?chainId=${net().chain.id}`))?.data ?? null;
+
+export const fetchActivity = async (vault: Address, limit = 20): Promise<ApiActivity[] | null> =>
+  (await api<ApiActivity[]>(`/vaults/${net().chain.id}/${vault.toLowerCase()}/activity?limit=${limit}`))?.data ?? null;
+
+/** Vaults whose current root is `root` (UF-06): the API first, then VaultCreated logs on the RPC. */
+export async function findVaultsByRoot(root: Hex): Promise<Address[]> {
+  const fromApi = await api<{ address: string }[]>(`/vaults?chainId=${net().chain.id}&root=${root.toLowerCase()}`);
+  if (fromApi && fromApi.data.length) return fromApi.data.map((v) => getAddress(v.address));
+  const logs = await readClient().getContractEvents({
+    address: net().factory,
+    abi: qVaultFactoryAbi,
+    eventName: 'VaultCreated',
+    args: { root },
+    fromBlock: net().fromBlock,
+    toBlock: 'latest',
+  });
+  return [...new Set(logs.map((l) => getAddress((l.args as { vault: Address }).vault)))];
+}

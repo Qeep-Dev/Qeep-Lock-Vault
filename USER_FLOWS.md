@@ -286,3 +286,5 @@ The approved app structure (sidebar, 4-tab tab bar, 5 views, 3 dialogs, toasts) 
 8. **`/app`**: one vault picker page, with no new sidebar view.
 
 No new tab in the tab bar; Setup stays in the sidebar footer and in `democtl`.
+
+**Live app as built (P3 step 3.5, December 22, 2026).** The live views reuse the approved component classes (`.vsum`, `.req`, `.roles`, `.summary`, `dialog.dlg`, `.banner`, `.steps`, `.choice`) inside the page frame used by `/app`, with a row of four view links (Overview, Deposit, Withdrawals, Security) instead of the prototype's sidebar and tab bar. Toasts are a dismissible banner at the top of the view. Reason: the sidebar shell is part of the ported demo runtime, which live code must not import (DR-09). Impact: same content and actions per view, a different navigation frame. The app banner, network chip, and authorization button follow the Testnet column of DESIGN_SYSTEM.md section 11. New live copy (field help, errors, notification and restore text) is waiting for Product Owner review, as listed in the step 3.5 handoff.

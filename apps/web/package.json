@@ -10,18 +10,26 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test:e2e": "playwright test",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:e2e:live": "playwright test -c playwright.live.config.ts"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "5.3.1",
     "@fontsource-variable/dm-sans": "5.3.1",
     "@fontsource/bricolage-grotesque": "5.3.1",
     "@fontsource/dm-sans": "5.3.1",
+    "@qeep/abi": "workspace:^",
     "@qeep/db": "workspace:*",
+    "@qeep/sdk": "workspace:^",
+    "@tanstack/react-query": "5.108.9",
+    "@walletconnect/ethereum-provider": "2.26.2",
     "next": "16.5.1",
+    "qrcode": "1.5.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "three": "0.164.1"
+    "three": "0.164.1",
+    "viem": "2.58.13",
+    "wagmi": "3.7.12"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
@@ -29,11 +37,13 @@
     "@qeep/indexer": "workspace:*",
     "@types/node": "^22",
     "@types/pngjs": "^6",
+    "@types/qrcode": "1.5.6",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/three": "0.164.1",
     "eslint": "^9",
     "eslint-config-next": "16.5.1",
+    "fake-indexeddb": "6.2.5",
     "pixelmatch": "8.0.0",
     "pngjs": "7.0.0",
     "typescript": "~6.0",

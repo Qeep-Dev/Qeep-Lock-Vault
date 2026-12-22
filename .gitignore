@@ -13,6 +13,7 @@ blob-report/
 *.tsbuildinfo
 next-env.d.ts
 .next-prodcheck/
+.next-live/
 
 # Phase 3 Foundry build output
 contracts/out/
