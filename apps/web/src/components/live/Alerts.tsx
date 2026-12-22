@@ -4,17 +4,21 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { Address } from 'viem';
-import { baseline, isNewer, toNotice, type Listed, type Notice, type NoticeKind, type Pos } from '@/vault/alerts';
+import { baseline, isNewer, maskDetail, requestsIn, toNotice, type Listed, type Notice, type NoticeKind, type Pos } from '@/vault/alerts';
 import { LIVE_NETWORK, explorerTx } from '@/vault/chain';
 import { listQKeys } from '@/vault/qkey-store';
-import { fetchActivity, fetchChainDeposits, fetchListedTokens, headBlock, type ApiActivity } from '@/vault/reads';
-import { VAULT_READ_EVENT, short } from './kit';
+import { fetchActivity, fetchChainEvents, fetchListedTokens, headBlock, type ApiActivity } from '@/vault/reads';
+import { VAULT_CHANGED_EVENT, VAULT_READ_EVENT, short, syncVault, type VaultSync } from './kit';
+import { Loader } from './Loader';
+import { STARS, useHidden } from './Money';
 
 /*
- * In-app alerts: a bell with recent vault events and a toast when a deposit arrives. The provider sits in the /app
- * layout, so polling and visible toasts survive navigation between pages. It watches the vaults on this device and
- * the vault being viewed. Deposits are read straight from the chain (every 5 seconds and right after each vault read),
- * so the toast appears with the new balance; the rest of the history comes from the indexer API. "Read" positions stay in this browser's localStorage.
+ * In-app alerts: a bell with recent vault events and a toast for deposits, withdrawals (requested, extended,
+ * cancelled, executed), Spill, and security changes. The provider sits in the /app layout, so polling and visible
+ * toasts survive navigation between pages. It watches the vaults on this device and the vault being viewed. New events
+ * are read straight from the chain, every 5 seconds and with each vault read. For the vault on screen, the toast, the
+ * bell, and the balance update together (syncVault in kit.tsx). Older history and unlisted tokens come from the indexer
+ * API. "Read" positions stay in this browser's localStorage.
  */
 const CHAIN_POLL_MS = 5_000;
 const INDEX_POLL_MS = 15_000;
@@ -27,6 +31,8 @@ const MAX_VAULTS = 6;
 const MAX_TOASTS = 3;
 
 interface AlertsState {
+  /** Events read from the chain in this session, newest first, by lowercase vault address. */
+  chainEvents: Record<string, ApiActivity[]>;
   notices: Notice[];
   unread: number;
   /** undefined: loading, false: the index did not answer. */
@@ -62,6 +68,7 @@ export function AlertsProvider({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const viewed = /^\/app\/v\/\d+\/(0x[0-9a-fA-F]{40})/.exec(path)?.[1].toLowerCase() ?? null;
   const [byVault, setByVault] = useState<Record<string, Notice[]>>({});
+  const [chainEvents, setChainEvents] = useState<Record<string, ApiActivity[]>>({});
   const [seen, setSeen] = useState<Record<string, Pos>>({});
   const [available, setAvailable] = useState<boolean | undefined>(undefined);
   const [watching, setWatching] = useState(0);
@@ -75,6 +82,8 @@ export function AlertsProvider({ children }: { children: React.ReactNode }) {
   const listedCache = useRef(new Map<string, { at: number; tokens: Listed }>());
   const chainFrom = useRef<bigint | null>(null);
   const chainNext = useRef<bigint | null>(null);
+  /** Newest block the page has read per vault. */
+  const readBlock = useRef(new Map<string, number>());
 
   useEffect(() => {
     if (!LIVE_NETWORK) return;
@@ -130,13 +139,19 @@ export function AlertsProvider({ children }: { children: React.ReactNode }) {
         if (!r.events) continue;
         indexed.current.set(r.v, r.events);
         settle(r.v, baseline(r.events, startedAt.current));
-        publish(r.v, r.listed);
+        void publish(r.v, r.listed);
       }
     });
 
-    // Deposits straight from the chain, so the toast does not wait for the indexer.
+    // New events straight from the chain, so toasts do not wait for the indexer.
     const pollChain = single(async () => {
-      const head = await headBlock();
+      let head = await headBlock();
+      // A load-balanced RPC may answer from a node behind the one that served the last vault read.
+      const want = BigInt((viewed && readBlock.current.get(viewed)) || 0);
+      for (let i = 0; i < 3 && head < want; i++) {
+        await new Promise((r) => setTimeout(r, 250));
+        head = await headBlock();
+      }
       if (chainFrom.current === null) {
         chainFrom.current = chainNext.current = head + 1n;
         return;
@@ -148,17 +163,19 @@ export function AlertsProvider({ children }: { children: React.ReactNode }) {
       let from = chainNext.current! - OVERLAP;
       if (from < chainFrom.current) from = chainFrom.current;
       if (head - from > MAX_RANGE) from = head - MAX_RANGE;
-      const found = await fetchChainDeposits(vaults as Address[], tokens, from, head);
+      const found = await fetchChainEvents(vaults as Address[], tokens, from, head);
       if (!live) return;
       if (head >= chainNext.current!) chainNext.current = head + 1n;
+      const publishing: Promise<void>[] = [];
       for (const v of new Set(found.map((f) => f.vault))) {
         const have = onchain.current.get(v) ?? [];
         const add = found.filter((f) => f.vault === v && !have.some((e) => eventId(e) === eventId(f.event))).map((f) => f.event);
         if (!add.length) continue;
         onchain.current.set(v, [...add, ...have].slice(0, 30));
         if (!start.current.has(v) && !indexed.current.has(v)) settle(v, { block: Number(chainFrom.current) - 1, logIndex: Number.MAX_SAFE_INTEGER });
-        publish(v, listed.get(v) ?? {});
+        publishing.push(publish(v, listed.get(v) ?? {}));
       }
+      await Promise.all(publishing);
     });
 
     /** Fixes where "new" starts for a vault, once. Without a stored position, earlier history counts as read. */
@@ -170,15 +187,21 @@ export function AlertsProvider({ children }: { children: React.ReactNode }) {
       setSeen((m) => (m[v] ? m : { ...m, [v]: stored ?? p }));
     }
 
-    function publish(v: string, listed: Listed) {
-      const api = indexed.current.get(v) ?? [];
-      const ids = new Set(api.map(eventId));
-      const events = [...api, ...(onchain.current.get(v) ?? []).filter((e) => !ids.has(eventId(e)))];
-      const list = events.map((e) => toNotice(v, e, listed)).filter((n) => n !== null);
+    async function publish(v: string, listed: Listed) {
+      // The chain copy wins over the indexed one: it also names what an executed or cancelled request moves.
+      const chain = onchain.current.get(v) ?? [];
+      const ids = new Set(chain.map(eventId));
+      const events = [...chain, ...(indexed.current.get(v) ?? []).filter((e) => !ids.has(eventId(e)))];
+      const requests = requestsIn(events);
+      const list = events.map((e) => toNotice(v, e, listed, requests)).filter((n) => n !== null);
       const from = start.current.get(v);
       const fresh = from ? list.filter((n) => n.toast && isNewer(n, from) && !toasted.current.has(n.id)) : [];
       fresh.forEach((n) => toasted.current.add(n.id));
+      // If the page shows an older balance, let it read the vault again first, then show everything at once.
+      const newest = Math.max(-1, ...fresh.map((n) => n.block));
+      if (v === viewed && newest >= 0) await syncVault(VAULT_CHANGED_EVENT, v, newest, 3_000);
       setByVault((m) => ({ ...m, [v]: list }));
+      if (chain.length) setChainEvents((m) => (m[v] === chain ? m : { ...m, [v]: chain }));
       if (fresh.length) setToasts((t) => [...fresh, ...t].slice(0, MAX_TOASTS));
     }
 
@@ -189,7 +212,11 @@ export function AlertsProvider({ children }: { children: React.ReactNode }) {
     both();
     const t1 = setInterval(() => void pollChain(), CHAIN_POLL_MS);
     const t2 = setInterval(() => void pollIndex(), INDEX_POLL_MS);
-    const onRead = () => void pollChain();
+    const onRead = (e: Event) => {
+      const d = (e as CustomEvent<VaultSync>).detail;
+      readBlock.current.set(d.vault, Math.max(d.block, readBlock.current.get(d.vault) ?? 0));
+      d.wait.push(pollChain());
+    };
     window.addEventListener(VAULT_READ_EVENT, onRead);
     document.addEventListener('visibilitychange', both);
     window.addEventListener('online', both);
@@ -213,15 +240,15 @@ export function AlertsProvider({ children }: { children: React.ReactNode }) {
       return next;
     });
   }, [notices]);
-  const value = useMemo<AlertsState>(() => ({ notices, unread: notices.filter(isUnread).length, available, watching, isUnread, markRead }), [notices, isUnread, available, watching, markRead]);
+  const value = useMemo<AlertsState>(() => ({ chainEvents, notices, unread: notices.filter(isUnread).length, available, watching, isUnread, markRead }), [chainEvents, notices, isUnread, available, watching, markRead]);
   const drop = useCallback((id: string) => setToasts((t) => t.filter((x) => x.id !== id)), []);
 
   return (
     <Ctx.Provider value={value}>
       {children}
-      <div className="toasts" role="region" aria-label="Deposit alerts" aria-live="polite">
+      <div className="toasts" role="region" aria-label="Vault alerts" aria-live="polite">
         {toasts.map((n) => (
-          <DepositToast key={n.id} n={n} onClose={drop} />
+          <EventToast key={n.id} n={n} onClose={drop} />
         ))}
       </div>
     </Ctx.Provider>
@@ -229,7 +256,8 @@ export function AlertsProvider({ children }: { children: React.ReactNode }) {
 }
 
 /** Closes after 8 seconds; hovering or focusing it pauses the countdown. */
-function DepositToast({ n, onClose }: { n: Notice; onClose: (id: string) => void }) {
+function EventToast({ n, onClose }: { n: Notice; onClose: (id: string) => void }) {
+  const hidden = useHidden();
   const [paused, setPaused] = useState(false);
   const left = useRef(TOAST_MS);
   useEffect(() => {
@@ -242,17 +270,17 @@ function DepositToast({ n, onClose }: { n: Notice; onClose: (id: string) => void
     };
   }, [paused, n.id, onClose]);
   return (
-    <div className="toast" data-testid="deposit-toast" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} onFocus={() => setPaused(true)} onBlur={() => setPaused(false)}>
+    <div className="toast" data-testid="event-toast" data-kind={n.kind} onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} onFocus={() => setPaused(true)} onBlur={() => setPaused(false)}>
       <span className="toast__i" aria-hidden="true">
-        <Glyph kind="deposit" />
+        <EventIcon kind={n.kind} />
       </span>
       <div className="toast__x">
         <b>{n.title}</b>
         <p>
-          {n.detail}. Vault {short(n.vault)}.
+          {(hidden ? maskDetail(n, STARS) : n.detail).replace(/\.$/, '')}. Vault {short(n.vault)}.
         </p>
         <Link className="toast__act" href={vaultHref(n)} onClick={() => onClose(n.id)}>
-          Open vault
+          {n.view.startsWith('withdrawals/') ? 'View withdrawal' : n.view === 'security' ? 'Open Security' : 'Open vault'}
         </Link>
       </div>
       <button className="toast__close" type="button" aria-label="Dismiss" onClick={() => onClose(n.id)}>
@@ -276,7 +304,11 @@ const PATHS: Record<NoticeKind, string> = {
   spill: 'M12 4 21 19.5H3L12 4ZM12 10v4.4M12 17.2v.1',
   change: 'M12 3 5 6v5.2c0 4.4 2.9 8.3 7 9.8 4.1-1.5 7-5.4 7-9.8V6l-7-3Z',
 };
-function Glyph({ kind }: { kind: NoticeKind }) {
+const NONE: ApiActivity[] = [];
+/** Chain events of a vault, shown together with its toast; the activity list adds the indexed history. */
+export const useChainEvents = (vault: string): ApiActivity[] => useContext(Ctx)?.chainEvents[vault.toLowerCase()] ?? NONE;
+
+export function EventIcon({ kind }: { kind: NoticeKind }) {
   return (
     <svg className="ic" viewBox="0 0 24 24" aria-hidden="true">
       <path d={PATHS[kind]} />
@@ -288,6 +320,7 @@ const time = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'nume
 
 export function AlertsBell({ vault }: { vault?: string }) {
   const s = useContext(Ctx);
+  const hidden = useHidden();
   const [open, setOpen] = useState(false);
   // Items that were unread when the panel opened keep their marker while it stays open.
   const [marked, setMarked] = useState<ReadonlySet<string>>(new Set());
@@ -345,11 +378,11 @@ export function AlertsBell({ vault }: { vault?: string }) {
       {open && (
         <div className="bell__panel" id="alertsPanel" role="group" aria-label="Notifications" data-testid="alerts-panel">
           <p className="bell__title">Notifications</p>
-          {s.notices.length === 0 ? (
+          {s.notices.length === 0 && s.available === undefined ? (
+            <Loader size="card" title="Loading notifications" />
+          ) : s.notices.length === 0 ? (
             <p className="bell__empty">
-              {s.available === undefined
-                ? 'Loading…'
-                : !s.available
+              {!s.available
                   ? 'Notifications are not available right now. The indexer may still be catching up.'
                   : s.watching === 0
                     ? 'Create or open a vault to see its deposits and withdrawals here.'
@@ -362,13 +395,13 @@ export function AlertsBell({ vault }: { vault?: string }) {
                 return (
                   <li key={`${n.vault}:${n.id}`} className={marked.has(n.id) ? 'is-new' : undefined}>
                     <span className={`bell__i bell__i--${n.kind}`} aria-hidden="true">
-                      <Glyph kind={n.kind} />
+                      <EventIcon kind={n.kind} />
                     </span>
                     <div className="bell__x">
                       <Link href={vaultHref(n)} onClick={() => setOpen(false)}>
                         {n.title}
                       </Link>
-                      <p>{n.detail}</p>
+                      <p>{hidden ? maskDetail(n, STARS) : n.detail}</p>
                       <small>
                         {time(n.time)} · Vault <span className="num">{short(n.vault)}</span>
                         {tx && (

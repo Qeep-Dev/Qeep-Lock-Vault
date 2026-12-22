@@ -23,14 +23,14 @@ for (const vp of [{ name: 'desktop', width: 1280, height: 900 }, { name: 'mobile
     await page.goto(`/app/v/31337/${VAULT}/overview`);
     const bell = page.getByTestId('alerts-bell');
     await expect(bell).toHaveAccessibleName('Notifications');
-    await expect(page.getByTestId('deposit-toast')).toHaveCount(0);
+    await expect(page.getByTestId('event-toast')).toHaveCount(0);
 
     // A deposit and an unlisted token arrive while the app is open: one toast, two unread.
     items.unshift(
       ev('Transfer', { from: FROM, to: VAULT, value: '999' }, 12, Date.now() + 60_000, '0x' + 'ee'.repeat(20)),
       ev('EthReceived', { from: FROM, amount: '250000000000000000' }, 11, Date.now() + 60_000),
     );
-    const toast = page.getByTestId('deposit-toast');
+    const toast = page.getByTestId('event-toast');
     await expect(toast).toHaveCount(1, { timeout: 40_000 });
     await expect(toast).toContainText('Deposit received');
     await expect(toast).toContainText('0.25 ETH from 0xc3c3…c3c3');
@@ -60,6 +60,6 @@ for (const vp of [{ name: 'desktop', width: 1280, height: 900 }, { name: 'mobile
     await bell.click();
     await expect(panel.locator('li')).toHaveCount(3);
     await expect(panel.locator('li.is-new')).toHaveCount(0);
-    await expect(page.getByTestId('deposit-toast')).toHaveCount(0);
+    await expect(page.getByTestId('event-toast')).toHaveCount(0);
   });
 }

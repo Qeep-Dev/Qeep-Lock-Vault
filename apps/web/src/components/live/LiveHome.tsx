@@ -7,6 +7,7 @@ import { listQKeys, type StoredQKey } from '@/vault/qkey-store';
 import { assertQeepVault, NotQeepVaultError } from '@/vault/reads';
 import { APPROVED } from './copy';
 import { NetworkBanners, checkAddress, short } from './kit';
+import { Loader } from './Loader';
 import { useOnline } from './useOnline';
 
 export const vaultHref = (address: string, view = 'overview') => `/app/v/${LIVE_NETWORK?.chain.id}/${address.toLowerCase()}/${view}`;
@@ -66,6 +67,7 @@ export function LiveHome() {
         </h2>
         <p className="card__sub">Vaults whose Q-Key is stored on this device appear here. {APPROVED.oneDevice}</p>
         {storeError && <p className="field__error">This browser cannot store a Q-Key: {storeError}</p>}
+        {!keys && !storeError && <Loader size="card" title="Looking for vaults on this device" />}
         {keys && !vaults.length && !drafts.length && <p className="muted">No vaults on this device.</p>}
         {vaults.length > 0 && (
           <ul className="roles" aria-label="Vaults on this device">

@@ -281,9 +281,10 @@ The approved app structure (sidebar, 4-tab tab bar, 5 views, 3 dialogs, toasts) 
 3. **`dlg__key` in the authorization dialog**: becomes the Q-Key unlock panel when locked.
 4. **Setup**: one new "Back up" step in the same stepper.
 5. **Security**: three new cards using the same `.card` pattern: "Assets covered by Spill", "Notifications", "Q-Key backup".
-6. **Toast**: add a "Submitted" stage with an explorer link.
-7. **Request detail route**: uses `reqFull` as its own page.
-8. **`/app`**: one vault picker page, with no new sidebar view.
+6. **Overview (as built, December 22, 2026)**: summary with the USD total and "Hide amounts", then Assets, Withdrawals, and Recent activity grouped by day. Alerts name the event and the request number, for example "Withdrawal executed #2".
+7. **Toast**: add a "Submitted" stage with an explorer link.
+8. **Request detail route**: uses `reqFull` as its own page.
+9. **`/app`**: one vault picker page, with no new sidebar view.
 
 No new tab in the tab bar; Setup stays in the sidebar footer and in `democtl`.
 

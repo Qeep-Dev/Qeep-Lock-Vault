@@ -16,6 +16,7 @@ import { treeFromLeaves } from '@qeep/sdk';
 import { APPROVED } from './copy';
 import { NetworkBanners, short, when } from './kit';
 import { openBackup } from '@/vault/passphrase';
+import { Loader } from './Loader';
 import { PassphraseInput } from './PassphraseInput';
 import { vaultHref } from './LiveHome';
 
@@ -170,9 +171,7 @@ export function Restore() {
           </p>
         )}
         {busy && (
-          <p role="status" aria-live="polite">
-            {busy}
-          </p>
+          <Loader size="card" title={busy} pct={/\((\d+)%\)/.test(busy) ? Number(/\((\d+)%\)/.exec(busy)![1]) : undefined} />
         )}
         <div className="formfoot">
           <a className="btn btn--quiet btn--sm" href="/app">

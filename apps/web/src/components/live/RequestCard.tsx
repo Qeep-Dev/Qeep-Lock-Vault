@@ -8,6 +8,7 @@ import { qVaultAbi } from '@qeep/abi';
 import { TK_MAX_EXT } from '@qeep/sdk';
 import { sendContract, TxFailedError, type TxStageEvent } from '@/vault/actions';
 import type { AssetBalance, LiveRequest, VaultSnapshot } from '@/vault/reads';
+import { STARS, useHidden } from './Money';
 import { TxProgress, countdown, duration, fmtAmount, short, useCanWrite, when } from './kit';
 
 const TAG: Record<LiveRequest['state'], { cls: string; label: string }> = {
@@ -27,9 +28,9 @@ export function assetOf(snap: VaultSnapshot, asset: Address): AssetBalance {
   return snap.balances.find((b) => b.asset.toLowerCase() === asset.toLowerCase()) ?? { asset, symbol: 'TOKEN', decimals: 18, amount: 0n };
 }
 
-export function closedNote(r: LiveRequest, snap: VaultSnapshot): string {
+export function closedNote(r: LiveRequest, snap: VaultSnapshot, hidden = false): string {
   const a = assetOf(snap, r.asset);
-  if (r.state === 'executed') return `Executed after the Drip. ${fmtAmount(r.amount, a.decimals)} ${a.symbol} left the vault.`;
+  if (r.state === 'executed') return `Executed after the Drip. ${hidden ? STARS : `${fmtAmount(r.amount, a.decimals)} ${a.symbol}`} left the vault.`;
   if (r.state === 'spilled') return 'Closed by Emergency Spill.';
   return 'Cancelled. Nothing left the vault.';
 }
@@ -101,6 +102,7 @@ export function RequestCard({
   detailHref: string;
 }) {
   const { address } = useAccount();
+  const hidden = useHidden() && !full;
   const [ext, setExt] = useState<bigint>(TK_MAX_EXT);
   const a = assetOf(snap, r.asset);
   // Live state from the ticking chain clock: a pending request turns ready without a reload.
@@ -119,7 +121,7 @@ export function RequestCard({
         <div>
           <p className="req__id num">{reqLabel(r.id)}</p>
           <p className="req__amount num">
-            {fmtAmount(r.amount, a.decimals)}
+            {hidden ? STARS : fmtAmount(r.amount, a.decimals)}
             <span>{a.symbol}</span>
           </p>
           <p className="req__dest">
@@ -160,7 +162,7 @@ export function RequestCard({
         </span>
         {r.flagged && <span>Your Timekeeper pushed the ready time later.</span>}
       </p>
-      {!open && <p className="req__perm">{closedNote({ ...r, state }, snap)}</p>}
+      {!open && <p className="req__perm">{closedNote({ ...r, state }, snap, hidden)}</p>}
       {full && open && (
         <ul className="roles" aria-label={`Who can act on ${reqLabel(r.id)}`}>
           <li className="role">

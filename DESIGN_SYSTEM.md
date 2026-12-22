@@ -184,7 +184,7 @@ The footer button "Pause motion" / "Resume motion" sets `body[data-motion="pause
 - **Wordmark:** a 32×38 padlock-Q glyph with an amber tail + "QEEP" in Bricolage 800.
 - **Moods** (`data-mood`): `idle` (follows the pointer, saccades), `watching` (looks at the countdown), `ready` (looks at the execute button), `cancelled` (smiles, nods, check badge for ~2.8 seconds), `executed` (looks toward the exit for ~1.5 seconds).
 - **3D placement:** hero (with the slab card), the `#drip` dial, the safeguards stage, the outro (replacing the Q in "Qeep it."), and the loader. One canvas moves between anchors.
-- **Rules:** the mascot is decorative (`aria-hidden`) except the hero SVG, which has a descriptive `aria-label`. It is not used in the app except as static art in `.vsum` and the splash. It is not animated under reduced motion. Its shape, colors, and proportions are never altered.
+- **Rules:** the mascot is decorative (`aria-hidden`) except the hero SVG, which has a descriptive `aria-label`. In the app it appears as static art in `.vsum`, in the splash, and in the loading state (`Loader.tsx`: the mascot in a Drip ring, moved only as a whole; Product Owner request, December 22, 2026). It is not animated under reduced motion. Its shape, colors, and proportions are never altered.
 
 ## 10. Landing and Launch App parity
 

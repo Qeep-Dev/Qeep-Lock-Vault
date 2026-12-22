@@ -333,6 +333,12 @@ Owners are proposed roles: Product Owner, PM, Head Dev, Lead Engineer, Legal, Op
 - Alternative: injected only (no external account, desktop browsers only).
 - Owner: Product Owner. Status: **Decided** (user approval, December 21, 2026). Without a project ID the app falls back to the injected connector.
 
+**DR-69 — USD totals in the live app**
+- Decision: Overview and the wallet menu show the vault's total in USD (Product Owner request, December 22, 2026). Display only: the value never reaches signing, limits, or the contracts, so DR-20 (no price oracle) is unchanged.
+- Recommendation in use: the server reads the public Coinbase ETH-USD spot price (no key, no visitor or vault data sent). Assets are priced by address, never by symbol; assets without a price are counted and named as not included. On testnet the total says that test funds have no real value.
+- Alternative: an on-chain price feed (none confirmed on 46630).
+- Owner: Product Owner. Status: Decided for the display; the price source is Assumed. Revisit the source and its terms before mainnet.
+
 **DR-52 — AC-27 visual parity threshold**
 - Decision: each snapshot (one page at one viewport: 390, 768, 1280, 1440 px) may differ from `qeep-v2x1.html` in at most 1% of its pixels (pixelmatch threshold 0.1), measured with reduced motion, the SVG mascot, and a fixed clock. Results are never averaged across snapshots. Page height must match.
 - Critical UI is checked separately in every snapshot: CTAs, navigation, form controls, and timer layout must have the same visibility as the prototype and sit within 2 px of its position and size.

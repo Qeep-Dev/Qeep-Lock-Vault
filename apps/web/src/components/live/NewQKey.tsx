@@ -10,6 +10,7 @@ import { putQKey, qkeyId, type QKeyStatus, type StoredQKey } from '@/vault/qkey-
 import { adoptUnlocked } from '@/vault/session';
 import type { TreeWorkerOut } from '@/vault/tree.worker';
 import { short } from './kit';
+import { Loader } from './Loader';
 import { PassphraseInput } from './PassphraseInput';
 
 /*
@@ -184,12 +185,7 @@ export function NewQKey({
             </button>
           )}
           {progress && !tree && (
-            <div role="status" aria-live="polite">
-              <p>{progress.done < progress.total ? `Deriving 1,024 one-time keys (${pct}%)` : 'Building the Merkle tree'}</p>
-              <span className="meter" aria-hidden="true">
-                <i style={{ width: `${pct}%` }} />
-              </span>
-            </div>
+            <Loader size="card" pct={pct} title={progress.done < progress.total ? `Deriving 1,024 one-time keys (${pct}%)` : 'Building the Merkle tree'} sub="This happens on your device. Keep this tab open." />
           )}
           {genError && <p className="field__error">{genError}</p>}
           {tree && (

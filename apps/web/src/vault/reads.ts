@@ -126,6 +126,20 @@ export function decodeChangeValue(kind: number, data: Hex): string {
   return getAddress(decodeAbiParameters([{ type: 'address' }], data)[0]);
 }
 
+/** Balances of the vault's asset list only, for totals outside the vault pages. */
+export async function readBalances(address: Address): Promise<AssetBalance[]> {
+  const c = readClient();
+  const a = getAddress(address);
+  const cfg = await c.readContract({ address: a, abi: qVaultAbi, functionName: 'currentConfig' });
+  return Promise.all(
+    cfg.assets.map(async (asset) => ({
+      asset,
+      ...(await tokenMeta(asset)),
+      amount: asset === zeroAddress ? await c.getBalance({ address: a }) : await c.readContract({ address: asset, abi: erc20Abi, functionName: 'balanceOf', args: [a] }).catch(() => 0n),
+    })),
+  );
+}
+
 export async function readVault(address: Address): Promise<VaultSnapshot> {
   const c = readClient();
   const a = getAddress(address);
@@ -270,20 +284,42 @@ export async function fetchUnlistedTokens(vault: Address, listed: string[]): Pro
 /** Current head, bypassing viem's short block number cache. */
 export const headBlock = () => readClient().getBlockNumber({ cacheTime: 0 });
 
+const ALERT_EVENTS = [
+  getAbiItem({ abi: qVaultAbi, name: 'EthReceived' }),
+  getAbiItem({ abi: qVaultAbi, name: 'WithdrawRequested' }),
+  getAbiItem({ abi: qVaultAbi, name: 'WithdrawFlagged' }),
+  getAbiItem({ abi: qVaultAbi, name: 'WithdrawCancelled' }),
+  getAbiItem({ abi: qVaultAbi, name: 'WithdrawExecuted' }),
+  getAbiItem({ abi: qVaultAbi, name: 'Spilled' }),
+  getAbiItem({ abi: qVaultAbi, name: 'ChangeQueued' }),
+  getAbiItem({ abi: qVaultAbi, name: 'ChangeCancelled' }),
+] as const;
+
 /**
- * Deposits read straight from the chain, in the indexer's activity shape, so alerts do not wait for the index.
- * Covers ETH and the given ERC-20 tokens only; everything else arrives through `fetchActivity`.
+ * Vault events read straight from the chain, in the indexer's activity shape, so alerts do not wait for the index.
+ * ERC-20 deposits cover the given tokens only; other tokens arrive through `fetchActivity`. Executed and cancelled
+ * events also get the request's asset, destination, and amount, which the event itself does not carry.
  */
-export async function fetchChainDeposits(vaults: Address[], tokens: Address[], fromBlock: bigint, toBlock: bigint): Promise<{ vault: string; event: ApiActivity }[]> {
+export async function fetchChainEvents(vaults: Address[], tokens: Address[], fromBlock: bigint, toBlock: bigint): Promise<{ vault: string; event: ApiActivity }[]> {
   if (!vaults.length || fromBlock > toBlock) return [];
   const c = readClient();
-  const [eth, erc20] = await Promise.all([
-    c.getLogs({ address: vaults, event: getAbiItem({ abi: qVaultAbi, name: 'EthReceived' }), fromBlock, toBlock, strict: true }),
+  const [own, erc20] = await Promise.all([
+    c.getLogs({ address: vaults, events: ALERT_EVENTS, fromBlock, toBlock, strict: true }),
     tokens.length ? c.getLogs({ address: tokens, event: getAbiItem({ abi: erc20Abi, name: 'Transfer' }), args: { to: vaults }, fromBlock, toBlock, strict: true }) : [],
   ]);
+  const text = (args: object) => Object.fromEntries(Object.entries(args).map(([k, v]) => [k, typeof v === 'bigint' ? v.toString() : v])) as Record<string, unknown>;
   const found = [
-    ...eth.map((l) => ({ l, vault: l.address, event: 'EthReceived', args: { from: l.args.from, amount: l.args.amount.toString() } })),
-    ...erc20.map((l) => ({ l, vault: l.args.to, event: 'Transfer', args: { from: l.args.from, to: l.args.to, value: l.args.value.toString() } })),
+    ...(await Promise.all(
+      own.map(async (l) => {
+        const args = text(l.args);
+        if (l.eventName === 'WithdrawExecuted' || l.eventName === 'WithdrawCancelled') {
+          const r = await c.readContract({ address: l.address, abi: qVaultAbi, functionName: 'request', args: [l.args.requestId] });
+          Object.assign(args, { asset: r.asset, to: r.to, amount: r.amount.toString() });
+        }
+        return { l, vault: l.address, event: l.eventName as string, args };
+      }),
+    )),
+    ...erc20.map((l) => ({ l, vault: l.args.to, event: 'Transfer', args: text(l.args) })),
   ];
   const times = new Map(
     await Promise.all([...new Set(found.map((f) => f.l.blockNumber))].map(async (n) => [n, Number((await c.getBlock({ blockNumber: n })).timestamp) * 1000] as const)),
@@ -291,7 +327,7 @@ export async function fetchChainDeposits(vaults: Address[], tokens: Address[], f
   return found.map(({ l, vault, event, args }) => ({
     vault: vault.toLowerCase(),
     event: {
-      kind: 'deposit',
+      kind: event,
       event,
       contract: l.address.toLowerCase(),
       blockNumber: Number(l.blockNumber),
