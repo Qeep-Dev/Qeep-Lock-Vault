@@ -273,6 +273,27 @@ describe('rate limiting', () => {
     expect(JSON.stringify(stored)).not.toContain('203.0.113');
   });
 
+  it('still enforces the limit when every database round trip takes 250 ms', async () => {
+    resetSharedRateLimits();
+    const wait = () => new Promise((r) => setTimeout(r, 250));
+    const db = new Proxy(h.db, {
+      get(t, k) {
+        if (k === 'execute') return async (q: never) => (await wait(), t.execute(q));
+        // A transaction adds BEGIN, SET LOCAL, and COMMIT to its statements.
+        if (k === 'transaction') return async (fn: never) => (await wait(), await wait(), await wait(), await wait(), t.transaction(fn));
+        return Reflect.get(t, k, t);
+      },
+    });
+    const req = new Request('http://localhost/', { headers: { 'x-forwarded-for': '203.0.113.79' } });
+    const e = { ...env, writeLimitPerMinute: 2 };
+    const at = Date.parse('2026-12-22T11:00:00Z');
+    const started = performance.now();
+    const statuses = [];
+    for (let i = 0; i < 3; i++) statuses.push((await sharedRateLimit(req, e, { ...h, db }, 'write', at))?.status ?? 200);
+    expect(statuses).toEqual([200, 200, 429]);
+    expect(performance.now() - started).toBeLessThan(2000); // one round trip each, plus one prune
+  });
+
   it('lets requests through when the shared counters cannot be reached', async () => {
     resetSharedRateLimits();
     const req = new Request('http://localhost/', { headers: { 'x-forwarded-for': '203.0.113.78' } });
