@@ -8,6 +8,7 @@ import { listQKeys } from '@/vault/qkey-store';
 import { fetchStatus, type ApiStatus } from '@/vault/reads';
 import { useOnline } from './useOnline';
 import { short } from './kit';
+import { AlertsBell } from './Alerts';
 import { WalletButton } from './WalletButton';
 
 /*
@@ -118,7 +119,10 @@ export function LiveShell({ view, vault, children }: { view: ShellView; vault?: 
         <div className="live-app__col">
           <header className="apptop live-top">
             <Wordmark />
-            <WalletButton />
+            <div className="live-top__acts">
+              <AlertsBell vault={vault} />
+              <WalletButton />
+            </div>
           </header>
           <main className="appmain" id="main" tabIndex={-1}>
             <div className="view">{children}</div>

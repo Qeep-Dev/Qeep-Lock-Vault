@@ -93,3 +93,42 @@ describe('TelegramTransport', () => {
     expect(s.calls).toHaveLength(0);
   });
 });
+
+describe('notification formatting', () => {
+  it('formats ETH amounts, times in the configured zone with UTC, and the time left', async () => {
+    const { formatUnits, formatTime, formatIn, formatMessage } = await import('../src/index');
+    expect(formatUnits('500000000000000', 18)).toBe('0.0005');
+    expect(formatUnits('1234500000000000000000', 18)).toBe('1,234.5');
+    expect(formatUnits('1', 18)).toBe('<0.000001');
+    expect(formatUnits('0', 18)).toBe('0');
+    expect(formatTime('2026-12-22T11:05:18.000Z', 'Asia/Jakarta')).toBe('22 Dec 2026, 18:05 UTC+7 (11:05 UTC)');
+    expect(formatTime('2026-12-22T20:05:18.000Z', 'Asia/Jakarta')).toBe('23 Dec 2026, 03:05 UTC+7 (22 Dec 2026, 20:05 UTC)');
+    expect(formatTime('2026-12-22T11:05:18.000Z')).toBe('22 Dec 2026, 11:05 UTC');
+    expect(formatTime('2026-12-22T11:05:18.000Z', 'Not/AZone')).toBe('22 Dec 2026, 11:05 UTC');
+    expect(formatIn('2026-12-22T11:05:18.000Z', new Date('2026-12-22T10:06:00.000Z'))).toBe('in 59 min');
+    expect(formatIn('2026-12-22T11:05:18.000Z', new Date('2026-12-22T12:00:00.000Z'))).toBeNull();
+    const text = formatMessage(note().payload, 'pending', { timeZone: 'Asia/Jakarta' });
+    expect(text).toContain('Amount: 0.00005 ETH');
+    expect(text).toContain('Ready at: 17 Dec 2026, 18:06 UTC+7 (11:06 UTC)');
+    expect(text).not.toContain('base units');
+  });
+
+  it('sends HTML with escaped values and URL buttons only for public links', async () => {
+    const s = stub(200);
+    await new TelegramTransport({ token: TOKEN, fetch: s.fetch, timeZone: 'Asia/Jakarta' }).send(note());
+    const body = JSON.parse(String(s.calls[0].init.body));
+    expect(body.parse_mode).toBe('HTML');
+    expect(body.text).toContain('<b>Amount:</b> <b>0.00005 ETH</b>');
+    expect(body.text).toContain('<code>0x0ed9587b64265a751656bea4bc115be747fdc721</code>');
+    expect(body.reply_markup.inline_keyboard[0].map((b: { text: string }) => b.text)).toEqual(['Open in QEEP', 'View transaction']);
+
+    const local = stub(200);
+    const n = note();
+    n.payload.link = 'http://localhost:3000/app/v/46630/0x1/withdrawals/1';
+    n.payload.chainId = 31337;
+    await new TelegramTransport({ token: TOKEN, fetch: local.fetch }).send(n);
+    const b2 = JSON.parse(String(local.calls[0].init.body));
+    expect(b2.reply_markup).toBeUndefined();
+    expect(b2.text).toContain('http://localhost:3000/app/v/46630/0x1/withdrawals/1');
+  });
+});

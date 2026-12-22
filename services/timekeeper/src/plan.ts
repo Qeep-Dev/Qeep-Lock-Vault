@@ -70,6 +70,7 @@ export async function planNotifications(h: DbHandle, cfg: PlanConfig) {
         amount: a.amount,
         to: a.to,
         executeAfter: new Date(Number(a.executeAfter) * 1000).toISOString(),
+        requestedAt: ev.blockTime.toISOString(),
         blockNumber: ev.blockNumber,
         txHash: ev.txHash,
         link: requestLink(cfg.linkOrigin, ev.chainId, ev.vault, a.requestId),

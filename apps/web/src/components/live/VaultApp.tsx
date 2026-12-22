@@ -269,6 +269,11 @@ function activityText(a: ApiActivity, snap: VaultSnapshot): string {
   switch (a.event) {
     case 'EthReceived':
       return `Deposited ${amt(zeroAddress, args.amount)}`;
+    case 'Transfer': {
+      // Any token contract can send here; only tokens in the asset list are shown with an amount and symbol.
+      const known = snap.balances.some((b) => b.asset.toLowerCase() === a.contract.toLowerCase());
+      return known ? `Deposited ${amt(a.contract, args.value)}` : `Unlisted token received (${short(a.contract)})`;
+    }
     case 'WithdrawRequested':
       return `${reqLabel(BigInt(args.requestId))} requested: ${amt(args.asset, args.amount)}`;
     case 'WithdrawCancelled':

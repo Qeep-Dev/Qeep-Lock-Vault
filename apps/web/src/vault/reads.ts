@@ -215,6 +215,8 @@ export interface ApiStatus {
 export interface ApiActivity {
   kind: string;
   event: string;
+  /** Contract that emitted the event; the token for ERC-20 `Transfer`. */
+  contract: string;
   blockNumber: number;
   blockTime: string;
   txHash: Hex;
@@ -240,6 +242,13 @@ export const fetchStatus = async (): Promise<ApiStatus | null> => (await api<Api
 
 export const fetchActivity = async (vault: Address, limit = 20): Promise<ApiActivity[] | null> =>
   (await api<ApiActivity[]>(`/vaults/${net().chain.id}/${vault.toLowerCase()}/activity?limit=${limit}`))?.data ?? null;
+
+/** ERC-20 tokens in the vault's asset list with their symbol and decimals, keyed by lowercase address. */
+export async function fetchListedTokens(vault: Address): Promise<Record<string, { symbol: string; decimals: number }>> {
+  const cfg = await readClient().readContract({ address: getAddress(vault), abi: qVaultAbi, functionName: 'currentConfig' });
+  const tokens = cfg.assets.filter((a) => a !== zeroAddress);
+  return Object.fromEntries(await Promise.all(tokens.map(async (a) => [a.toLowerCase(), await tokenMeta(a)] as const)));
+}
 
 /** Vaults whose current root is `root` (UF-06): the API first, then VaultCreated logs on the RPC. */
 export async function findVaultsByRoot(root: Hex): Promise<Address[]> {
