@@ -220,6 +220,13 @@ Each flow names the actor, prerequisites, expected UI, chain state, failure hand
 - **Chain state:** the registry grows; max 16.
 - **Failure:** the address is not a token contract; the registry is full.
 
+### UF-21 — Naming a vault
+- **Actor:** anyone viewing a vault (Product Owner request, December 22, 2026; the brief is silent on names).
+- **UI:** "Vault name (optional)" in the setup review step; the pencil beside the vault title renames it in place (Enter saves, Escape cancels, empty removes the name). The name appears in the title, sidebar, vault list, wallet menu, and alerts. Signing dialogs keep showing the address.
+- **Chain state:** none. The name stays in this browser: not on the chain, not on the server, not in the Q-Key backup. A restored vault starts without a name.
+- **Rule:** a name can be used by one vault per device and network; letter case and extra spaces do not make it different. Setup checks this before the wallet opens.
+- **Failure:** name taken: an inline message names the vault that uses it. Site storage blocked: an inline message, and the address stays as the title.
+
 ## 6. Cross-flow states
 
 | ID | State | Expected UI | Rule |

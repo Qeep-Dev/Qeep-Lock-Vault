@@ -9,6 +9,8 @@ import { MAX_TIMEKEEPERS } from '@qeep/sdk';
 import { LIVE_NETWORK } from '@/vault/chain';
 import { createVaultCall, sendContract, type TxStageEvent } from '@/vault/actions';
 import { getQKey, updateQKey, type StoredQKey } from '@/vault/qkey-store';
+import { nameProblem } from './VaultName';
+import { MAX_NAME, cleanName, saveName } from '@/vault/names';
 import { readClient } from '@/vault/wagmi';
 import { APPROVED } from './copy';
 import { DRIPS, NetworkBanners, TxProgress, checkAddress, dripLabel, short, useCanWrite } from './kit';
@@ -49,6 +51,8 @@ export function Setup() {
   const [tkErr, setTkErr] = useState('');
 
   // Step 6
+  const [name, setName] = useState('');
+  const [nameErr, setNameErr] = useState('');
   const [tx, setTx] = useState<TxStageEvent | null>(null);
 
   // Resume an interrupted setup (UF-04 failure: "Not deployed").
@@ -63,6 +67,7 @@ export function Setup() {
         setBackupAddr(k.draft.backup);
         setCancelAddr(k.draft.cancelAddr ?? '');
         setTks(k.draft.timekeepers);
+        setName(k.draft.name ?? '');
       }
       if (k.status === 'deploying' && k.deployTx) {
         const r = await readClient()
@@ -103,7 +108,7 @@ export function Setup() {
 
   async function toReview() {
     if (!stored) return;
-    const draft = { defaultDrip: drip.toString(), backup: backupAddr as Address, cancelAddr: (cancelAddr || null) as Address | null, timekeepers: tks as Address[] };
+    const draft = { defaultDrip: drip.toString(), backup: backupAddr as Address, cancelAddr: (cancelAddr || null) as Address | null, timekeepers: tks as Address[], name: cleanName(name) };
     setStored(await updateQKey(stored.id, (k) => (k.draft = draft)));
     setStep(5);
   }
@@ -120,15 +125,19 @@ export function Setup() {
       }
     }
     if (!vault) throw new Error('The deployment landed, but no VaultCreated event was found.');
-    await updateQKey(k.id, (x) => {
+    const saved = await updateQKey(k.id, (x) => {
       x.status = 'deployed';
       x.vaults = [...new Set([...x.vaults, vault!])];
     });
+    if (saved.draft?.name) saveName(vault, saved.draft.name);
     router.push(vaultHref(vault));
   }
 
   async function deploy() {
     if (!stored) return;
+    const taken = nameProblem(name);
+    setNameErr(taken);
+    if (taken) return document.getElementById('newVaultName')?.focus();
     try {
       const receipt = await sendContract(
         config,
@@ -139,6 +148,7 @@ export function Setup() {
             await updateQKey(stored.id, (k) => {
               k.status = 'deploying';
               k.deployTx = hash;
+              if (k.draft) k.draft.name = cleanName(name);
             }),
           );
         },
@@ -275,6 +285,20 @@ export function Setup() {
           <h2 className="card__title" id="s6">
             Review and create
           </h2>
+          <div className="field">
+            <label className="field__label" htmlFor="newVaultName">
+              Vault name (optional)
+            </label>
+            <input className="input" id="newVaultName" maxLength={MAX_NAME} autoComplete="off" placeholder="For example, Savings" value={name} onChange={(e) => (setNameErr(''), setName(e.target.value))} disabled={tx?.stage === 'wallet' || tx?.stage === 'submitted'} aria-invalid={nameErr ? true : undefined} aria-describedby={nameErr ? 'newVaultNameE' : 'newVaultNameH'} />
+            <p className="field__help" id="newVaultNameH">
+              A label on this device only. It is not stored on the chain, and you can change it later.
+            </p>
+            {nameErr && (
+              <p className="field__error" id="newVaultNameE" role="alert">
+                {nameErr}
+              </p>
+            )}
+          </div>
           <dl className="summary">
             <div>
               <dt>Network</dt>

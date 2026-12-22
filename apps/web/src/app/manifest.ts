@@ -11,7 +11,8 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: QEEP_ENV === 'demo' ? '/demo/overview' : '/app',
     scope: '/',
     display: 'standalone',
-    background_color: '#F0EBDF',
+    // Shown behind the icon while the system starts the app: the color of the launch screen that follows.
+    background_color: QEEP_ENV === 'demo' ? '#F0EBDF' : '#101D32',
     theme_color: '#F0EBDF',
     icons: [
       { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },

@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { zeroAddress, type Address } from 'viem';
-import { isNewer, maskDetail, requestsIn, toNotice, type Listed, type NoticeKind } from '@/vault/alerts';
+import { isNewer, maskDetail, requestsIn, toNotice, type Listed, type NoticeKind, type Tone } from '@/vault/alerts';
 import { explorerTx } from '@/vault/chain';
 import { fetchActivity, type ApiActivity, type VaultSnapshot } from '@/vault/reads';
 import { EventIcon, useChainEvents } from './Alerts';
@@ -16,6 +16,7 @@ const FIRST = 6;
 interface Row {
   id: string;
   kind: NoticeKind;
+  tone: Tone;
   title: string;
   detail: string;
   /** Signed amount for money that entered or left the vault. */
@@ -28,7 +29,7 @@ interface Row {
 }
 
 /** Events the notifications leave out but the vault's history shows. */
-function extra(a: ApiActivity, snap: VaultSnapshot): (Pick<Row, 'kind' | 'title' | 'detail' | 'view'> & { amount?: string }) | null {
+function extra(a: ApiActivity, snap: VaultSnapshot): (Pick<Row, 'kind' | 'tone' | 'title' | 'detail' | 'view'> & { amount?: string }) | null {
   const args = a.args as Record<string, unknown>;
   const name = (x: unknown) => snap.balances.find((b) => b.asset.toLowerCase() === String(x).toLowerCase());
   switch (a.event) {
@@ -36,14 +37,14 @@ function extra(a: ApiActivity, snap: VaultSnapshot): (Pick<Row, 'kind' | 'title'
       const t = name(args.asset);
       const what = t ? `${fmtAmount(BigInt(String(args.amount)), t.decimals)} ${t.symbol}` : `Token ${short(String(args.asset))}`;
       const ok = String(args.ok) === 'true';
-      return { kind: 'spill', amount: t && what, title: ok ? 'Spill sent an asset' : 'Spill could not send an asset', detail: ok ? `${what} to the backup address` : `${what} stays in the vault`, view: 'overview' };
+      return { kind: 'spill', tone: ok ? 'ok' : 'bad', amount: t && what, title: ok ? 'Spill sent an asset' : 'Spill could not send an asset', detail: ok ? `${what} to the backup address` : `${what} stays in the vault`, view: 'overview' };
     }
     case 'ChangeApplied':
-      return { kind: 'change', title: 'Security change applied', detail: 'The new setting is active.', view: 'security' };
+      return { kind: 'change', tone: 'ok', title: 'Security change applied', detail: 'The new setting is active.', view: 'security' };
     case 'AssetAdded':
-      return { kind: 'change', title: 'Asset added to Spill', detail: name(args.token)?.symbol ?? `Token ${short(String(args.token))}`, view: 'security' };
+      return { kind: 'change', tone: 'ok', title: 'Asset added to Spill', detail: name(args.token)?.symbol ?? `Token ${short(String(args.token))}`, view: 'security' };
     case 'VaultCreated':
-      return { kind: 'change', title: 'Vault created', detail: 'Ready for its first deposit.', view: 'overview' };
+      return { kind: 'change', tone: 'ok', title: 'Vault created', detail: 'Ready for its first deposit.', view: 'overview' };
     default:
       return null;
   }
@@ -73,6 +74,7 @@ function toRows(events: ApiActivity[], snap: VaultSnapshot, hidden: boolean): Ro
       {
         id: `${a.txHash}:${a.logIndex}`,
         kind: n.kind,
+        tone: n.tone,
         title: n.title,
         detail: moved && t ? moved.who : (hidden ? maskDetail(n, STARS) : n.detail).replace(/\.$/, ''),
         amount: moved && t ? hidden ? STARS : `${moved.incoming ? '+' : '−'}${fmtAmount(BigInt(moved.value), t.decimals)} ${t.symbol}` : null,
@@ -142,7 +144,7 @@ export function Activity({ snap, safeBlock, base }: { snap: VaultSnapshot; safeB
               const tx = explorerTx(r.txHash);
               return (
                 <li className="feed__row" key={r.id}>
-                  <span className={`bell__i bell__i--${r.kind}`} aria-hidden="true">
+                  <span className={`bell__i tone--${r.tone}`} aria-hidden="true">
                     <EventIcon kind={r.kind} />
                   </span>
                   <div className="feed__x">

@@ -19,6 +19,7 @@ import { CopyAddress, STARS, UsdTotal, useEthUsd, useHidden } from './Money';
 import { usdText, usdValue } from '@/vault/usd';
 import { Rotate } from './Rotate';
 import { SpillSuggestions, addAssetRequest } from './SpillSuggestions';
+import { VaultTitle } from './VaultName';
 import { TokenLogo } from './TokenLogo';
 import { Notifications } from './Notifications';
 import { backupFileName } from './NewQKey';
@@ -164,9 +165,7 @@ function Head({ address, qk }: { address: Address; qk: StoredQKey | null }) {
   const link = explorerAddress(address);
   return (
     <header className="view__head" style={{ marginBottom: 16 }}>
-      <h1 id="viewTitle" tabIndex={-1}>
-        Vault <span className="num">{short(address)}</span>
-      </h1>
+      <VaultTitle address={address} />
       <p>
         <CopyAddress address={address} />
         {link && (

@@ -3,12 +3,13 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { getAddress, type Address } from 'viem';
+import type { Address } from 'viem';
 import { LIVE_NETWORK } from '@/vault/chain';
 import { listQKeys } from '@/vault/qkey-store';
 import { readBalances, type AssetBalance } from '@/vault/reads';
 import { totalUsd, usdText } from '@/vault/usd';
 import { VAULT_READ_EVENT, short } from './kit';
+import { VaultName } from './VaultName';
 
 /*
  * USD totals and the "hide amounts" switch. Hiding is a privacy screen for people looking at the display: amounts
@@ -81,14 +82,14 @@ export function useEthUsd(): number | null | undefined {
 }
 
 /** The total with its eye button and the note that explains what the number is. */
-export function UsdTotal({ balances, label }: { balances: readonly AssetBalance[] | null; label: string }) {
+export function UsdTotal({ balances, label }: { balances: readonly AssetBalance[] | null; label: React.ReactNode }) {
   const price = useEthUsd();
   const hidden = useHidden();
   const t = balances && price ? totalUsd(LIVE_NETWORK!.chain.id, balances, price) : null;
   return (
     <div className="usd" data-testid="usd-total">
       <p className="usd__k">
-        {label} <HideToggle />
+        <span>{label}</span> <HideToggle />
       </p>
       <p className="usd__v num">{hidden ? STARS : t ? usdText(t.usd) : price === null ? 'No price right now' : '…'}</p>
       <p className="usd__n">
@@ -124,7 +125,7 @@ export function MenuVaultTotal({ onNavigate }: { onNavigate: () => void }) {
   if (!vault) return null;
   return (
     <div className="wbtn__vault">
-      <UsdTotal balances={balances} label={`Vault ${short(getAddress(vault))}`} />
+      <UsdTotal balances={balances} label={<VaultName address={vault} prefix />} />
       <Link className="wbtn__all" href={`/app/v/${LIVE_NETWORK?.chain.id}/${vault.toLowerCase()}/overview`} onClick={onNavigate}>
         View all assets
       </Link>

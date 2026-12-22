@@ -339,6 +339,11 @@ Owners are proposed roles: Product Owner, PM, Head Dev, Lead Engineer, Legal, Op
 - Alternative: an on-chain price feed (none confirmed on 46630).
 - Owner: Product Owner. Status: Decided for the display; the price source is Assumed. Revisit the source and its terms before mainnet.
 
+**DR-70 — Vault names**
+- Decision: a user can name a vault during setup and rename it at the vault title (Product Owner request, December 22, 2026; the brief and the HTML are silent, so there is no conflict). The name is a label in this browser's storage: not on the chain, not sent to the server, not in the Q-Key backup, and not in Telegram messages. Signing dialogs show the address.
+- Alternative: an on-chain or server-side name (follows the user across devices, but is public or needs an account).
+- Owner: Product Owner. Status: Decided for the feature; device-only storage is Assumed.
+
 **DR-52 — AC-27 visual parity threshold**
 - Decision: each snapshot (one page at one viewport: 390, 768, 1280, 1440 px) may differ from `qeep-v2x1.html` in at most 1% of its pixels (pixelmatch threshold 0.1), measured with reduced motion, the SVG mascot, and a fixed clock. Results are never averaged across snapshots. Page height must match.
 - Critical UI is checked separately in every snapshot: CTAs, navigation, form controls, and timer layout must have the same visibility as the prototype and sit within 2 px of its position and size.

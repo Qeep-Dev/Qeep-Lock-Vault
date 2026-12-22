@@ -47,7 +47,10 @@ export const viewport: Viewport = {
 const BOOT_SCRIPT =
   "document.documentElement.className+=' js';" +
   "setTimeout(function(){document.documentElement.classList.add('booted','boot-failsafe')},9000);" +
-  "document.documentElement.dataset.route=/^\\/demo(\\/|$)/.test(location.pathname)||/^#app(\\/|$)/.test(location.hash)?'app':'site';";
+  "document.documentElement.dataset.route=/^\\/demo(\\/|$)/.test(location.pathname)||/^#app(\\/|$)/.test(location.hash)?'app':'site';" +
+  // Launch screen of the installed live app, once per launch (components/live/Splash.tsx).
+  "try{if((matchMedia('(display-mode: standalone)').matches||navigator.standalone)&&/^\\/app(\\/|$)/.test(location.pathname)&&!sessionStorage.getItem('qeep:launched')){" +
+  "sessionStorage.setItem('qeep:launched','1');document.documentElement.dataset.splash='on'}}catch(e){}";
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
