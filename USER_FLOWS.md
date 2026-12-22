@@ -92,7 +92,7 @@ Each flow names the actor, prerequisites, expected UI, chain state, failure hand
 - **Prerequisite:** Testnet/Mainnet; wallet connected to the correct chain to pay deployment gas; on the Mainnet beta, the address passes the beta gate.
 - **UI:** stepper `Q-Key → Back up (new) → Default Drip → Addresses → Timekeepers → Review`.
   1. "Create your Q-Key": a button generates the seed on the device; progress "Deriving 1,024 one-time keys", "Building the Merkle tree", "Root ready" (runs in a Web Worker).
-  2. **(new)** "Back up your Q-Key": create a passphrase, download the Q-Key backup file, confirm by selecting the file and re-entering the passphrase. Required text: without the Q-Key and its backup, funds cannot be moved (DR-66).
+  2. **(new)** "Back up your Q-Key": the app shows a generated passphrase (seven words, Copy, Generate another; DR-18) and asks the user to tick "I saved this passphrase in a safe place", or the user chooses "Use my own passphrase instead"; then download the Q-Key backup file and confirm by selecting the file and re-entering the passphrase. Required text: without the Q-Key and its backup, funds cannot be moved (DR-66).
   3. "Choose a default Drip": 4 presets.
   4. "Set your addresses": Backup address (required, "Emergency Spill sends everything here, and nowhere else."), Cancel-only address (optional, must differ from the Backup address).
   5. "Add Timekeepers (optional)": max 3.

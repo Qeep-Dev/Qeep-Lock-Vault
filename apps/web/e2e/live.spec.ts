@@ -47,7 +47,7 @@ async function injectWallet(page: Page, account: string) {
   );
 }
 
-const PASS = 'correct horse battery staple';
+let PASS = '';
 
 test('create a vault, deposit, request, cancel, execute, spill, then restore on a new device', async ({ page, browser }) => {
   test.setTimeout(420_000);
@@ -70,8 +70,11 @@ test('create a vault, deposit, request, cancel, execute, spill, then restore on 
   }).toPass({ timeout: 120_000 });
   await expect(page.getByText('Root ready.')).toBeVisible({ timeout: 180_000 });
   await page.getByRole('button', { name: 'Continue to backup' }).click();
-  await page.locator('#pp1').fill(PASS);
-  await page.locator('#pp2').fill(PASS);
+  // Generated passphrase (default): 7 words, saved by the user before the backup can be downloaded.
+  PASS = (await page.getByTestId('generated-passphrase').innerText()).trim();
+  expect(PASS.split('-')).toHaveLength(7);
+  await expect(page.getByRole('button', { name: 'Download Q-Key backup' })).toBeDisabled();
+  await page.getByText('I saved this passphrase in a safe place').click();
   const dl = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download Q-Key backup' }).click();
   const file = await (await dl).path();

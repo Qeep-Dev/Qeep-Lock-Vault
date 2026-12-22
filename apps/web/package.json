@@ -21,6 +21,7 @@
     "@qeep/abi": "workspace:^",
     "@qeep/db": "workspace:*",
     "@qeep/sdk": "workspace:^",
+    "@scure/bip39": "1.6.0",
     "@tanstack/react-query": "5.108.9",
     "@walletconnect/ethereum-provider": "2.26.2",
     "next": "16.5.1",
