@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { notFound, redirect } from 'next/navigation';
-import { PageFrame } from '@/components/site/PageFrame';
+import { LiveShell } from '@/components/live/LiveShell';
 import { getAddress, type Address } from 'viem';
 import { VaultApp, type VaultView } from '@/components/live/VaultApp';
 import { LIVE_ENABLED, LIVE_NETWORK } from '@/vault/chain';
@@ -22,8 +22,8 @@ export default async function VaultPage({ params }: { params: Promise<{ chainId:
   if (!VIEWS.has(view as VaultView) || rest.length) notFound();
   if (id !== undefined && (view !== 'withdrawals' || !/^[1-9]\d{0,18}$/.test(id))) notFound();
   return (
-    <PageFrame action={<a className="btn btn--line btn--sm" href="/app">All vaults</a>}>
+    <LiveShell view={view as VaultView} vault={address}>
       <VaultApp address={address} view={view as VaultView} requestId={id ? BigInt(id) : null} />
-    </PageFrame>
+    </LiveShell>
   );
 }

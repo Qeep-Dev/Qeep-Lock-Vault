@@ -8,7 +8,7 @@ const port = Number(process.env.LIVE_WEB_PORT || 3005);
 
 export default defineConfig({
   testDir: './e2e',
-  testMatch: /live\.spec/,
+  testMatch: /(live|wallet)\.spec/,
   timeout: 420_000,
   expect: { timeout: 15_000 },
   workers: 1,

@@ -14,17 +14,9 @@ import { AuthorizeDialog, UnlockPanel, type AuthorizeRequest } from './Authorize
 import { NetworkBanners, RpcError, TxProgress, checkAddress, countdown, dripLabel, duration, fmtAmount, parseAmount, short, useCanWrite, useChainNow, useVault, when } from './kit';
 import { RequestCard, WalletAction, assetOf, reqLabel } from './RequestCard';
 import { Notifications } from './Notifications';
-import { WalletBar } from './WalletBar';
 import { backupFileName } from './Setup';
 
 export type VaultView = 'overview' | 'deposit' | 'withdrawals' | 'security';
-const VIEWS: { id: VaultView; label: string }[] = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'deposit', label: 'Deposit' },
-  { id: 'withdrawals', label: 'Withdrawals' },
-  { id: 'security', label: 'Security' },
-];
-
 const CHANGE_LABEL: Record<string, string> = {
   BACKUP: 'Backup address',
   ROOT: 'Q-Key root',
@@ -96,14 +88,6 @@ export function VaultApp({ address, view, requestId }: { address: Address; view:
     <>
       <NetworkBanners status={status} snap={snap} />
       <Head address={address} qk={qk} />
-      <WalletBar />
-      <nav aria-label="Vault views" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, margin: '16px 0' }}>
-        {VIEWS.map((v) => (
-          <Link key={v.id} className={'btn btn--sm ' + (v.id === view ? 'btn--navy' : 'btn--line')} href={`${base}/${v.id}`} aria-current={v.id === view ? 'page' : undefined}>
-            {v.label}
-          </Link>
-        ))}
-      </nav>
 
       {toast && (
         <div className="banner" role="status" data-testid="toast">

@@ -16,7 +16,6 @@ import type { TreeWorkerOut } from '@/vault/tree.worker';
 import { APPROVED } from './copy';
 import { DRIPS, NetworkBanners, TxProgress, checkAddress, dripLabel, short, useCanWrite } from './kit';
 import { vaultHref } from './LiveHome';
-import { WalletBar } from './WalletBar';
 
 const STEPS = ['Q-Key', 'Back up', 'Default Drip', 'Addresses', 'Timekeepers', 'Review'] as const;
 export const MIN_PASSPHRASE = 12;
@@ -520,9 +519,6 @@ export function Setup() {
             </div>
           </dl>
           <p className="small" style={{ marginTop: 12 }}>{APPROVED.oneDevice}</p>
-          <div style={{ marginTop: 16 }}>
-            <WalletBar />
-          </div>
           <TxProgress ev={tx} withQKey={false} />
           <div className="formfoot">
             <button className="btn btn--quiet btn--sm" type="button" onClick={() => setStep(4)} disabled={tx?.stage === 'wallet' || tx?.stage === 'submitted'}>

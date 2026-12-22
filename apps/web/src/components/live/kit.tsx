@@ -164,7 +164,7 @@ export function useCanWrite(): { ok: boolean; reason: string | null } {
   const online = useOnline();
   const { isConnected, chainId } = useAccount();
   if (!online) return { ok: false, reason: 'Offline.' };
-  if (!isConnected) return { ok: false, reason: 'Connect a wallet to send transactions.' };
+  if (!isConnected) return { ok: false, reason: 'Connect a wallet at the top right to send transactions.' };
   if (LIVE_NETWORK && chainId !== LIVE_NETWORK.chain.id) return { ok: false, reason: APPROVED.wrongNetwork(LIVE_NETWORK.name) };
   return { ok: true, reason: null };
 }
