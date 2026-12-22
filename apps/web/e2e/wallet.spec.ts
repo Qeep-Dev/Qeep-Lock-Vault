@@ -117,7 +117,7 @@ for (const vp of [
     } else {
       await expect(page.locator('.side')).toBeVisible();
       await expect(page.locator('nav.tabbar')).toBeHidden();
-      await expect(page.locator('.vaultchip')).toContainText(/Robinhood Chain testnet|Local anvil/);
+      await expect(page.getByTestId('side-network')).toContainText(/Robinhood Chain testnet|Local anvil/);
     }
     await expect(page.getByText('Back to website', { exact: true })).toHaveCount(0); // the wordmark leads to the website
     await page.screenshot({ path: `test-results/wallet-disconnected-${vp.name}.png` });

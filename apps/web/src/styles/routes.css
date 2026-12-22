@@ -56,11 +56,24 @@ html[data-route="app"] #app[hidden]{display:grid!important}
 .apptop.live-top{display:flex;align-items:center;justify-content:flex-end;gap:12px;min-height:64px;padding:12px clamp(18px,4vw,56px) 0}
 .live-top .wordmark{display:none}
 .live-app .appmain{flex:1;padding-top:clamp(12px,2vw,24px)}
-.live-app__foot{max-width:1020px;margin:40px auto 0}
+.live-app__foot{display:none;max-width:1020px;margin:40px auto 0}
+.side__vaults{display:grid;gap:2px}
+.side__k{margin:0 0 4px;padding:0 12px;font-size:.75rem;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-3)}
+.side__vdot{width:8px;height:8px;margin:0 5px;border-radius:50%;background:var(--line-2)}
+.sidelink[aria-current="page"] .side__vdot{background:var(--amber-d)}
+.side__net{display:grid;gap:2px;margin-top:8px;padding:12px;border-radius:12px;background:var(--paper);border:1px solid var(--line)}
+.side__net p{margin:0}
+.side__netname{display:flex;align-items:center;gap:8px;font-weight:600;font-size:.875rem;color:var(--navy)}
+.side__netname i{width:8px;height:8px;border-radius:50%;background:var(--ink-3)}
+.side__netname i.is-ok{background:var(--navy)}
+.side__netname i.is-bad{background:var(--red)}
+.side__netstate{font-size:.8125rem;color:var(--ink-2)}
+.side__legal{margin-top:6px!important;font-size:.75rem;line-height:1.35;color:var(--ink-3)}
 .live-app .tab .ic{width:22px;height:22px}
 @media (max-width:860px){
   .apptop.live-top{justify-content:space-between;min-height:58px;height:auto;padding:8px 16px;padding-top:calc(8px + env(safe-area-inset-top,0px))}
   .live-top .wordmark{display:inline-flex}
+  .live-app__foot{display:block}
   .live-app .tabbar{gap:2px}
   .live-app .tab{font-size:.6875rem}
 }
