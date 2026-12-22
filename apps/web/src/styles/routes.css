@@ -123,3 +123,33 @@ dialog.wpick{width:min(420px,calc(100vw - 28px))}
 .genpass__acts{display:flex;gap:6px}
 .linkbtn{padding:0;border:0;background:none;color:var(--navy);font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .linkbtn:focus-visible{outline:2.5px solid var(--focus);outline-offset:2px}
+
+/* In-app alerts (Alerts.tsx): bell, panel, and deposit toast (toast styles come from qeep.css) */
+.live-top__acts{display:flex;align-items:center;gap:10px}
+.bell{position:relative}
+.bell__btn{position:relative;display:grid;place-items:center;width:44px;height:44px;border:1.5px solid var(--line-2);border-radius:50%;background:var(--paper);color:var(--navy);cursor:pointer}
+.bell__btn:hover{border-color:var(--navy)}
+.bell__btn:focus-visible{outline:2.5px solid var(--focus);outline-offset:2px}
+.bell__btn .ic{width:21px;height:21px}
+.bell__n{position:absolute;top:-4px;right:-4px;display:grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--amber);color:var(--navy);font-size:.75rem;font-weight:700}
+.bell__panel{position:absolute;right:0;top:calc(100% + 8px);z-index:45;display:flex;flex-direction:column;width:380px;max-height:min(520px,calc(100dvh - 110px));background:var(--paper);border:1px solid var(--line-2);border-radius:16px;box-shadow:0 22px 44px -24px rgba(8,14,26,.45);overflow:hidden}
+.bell__title{margin:0;padding:14px 16px 10px;font-weight:700;color:var(--navy)}
+.bell__empty{margin:0;padding:4px 16px 18px;color:var(--ink-2);font-size:.9375rem}
+.bell__list{margin:0;padding:0;list-style:none;overflow-y:auto;overscroll-behavior:contain}
+.bell__list li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;margin:0;padding:12px 16px;border-top:1px solid var(--line)}
+.bell__list li.is-new{background:rgba(244,181,68,.14)}
+.bell__i{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:rgba(16,29,50,.07);color:var(--navy)}
+.bell__i .ic{width:17px;height:17px}
+.bell__i--deposit{background:var(--amber)}
+.bell__i--spill{background:var(--red);color:#fff}
+.bell__x a{color:var(--navy)}
+.bell__x>a{font-weight:600;text-decoration:none}
+.bell__x>a:hover{text-decoration:underline}
+.bell__x p{margin:1px 0 2px;font-size:.9375rem;line-height:1.4;color:var(--ink-2);overflow-wrap:anywhere}
+.bell__x small{font-size:.8125rem;color:var(--ink-2)}
+.bell__foot{display:block;padding:13px 16px;border-top:1px solid var(--line);color:var(--navy);font-weight:600;font-size:.9375rem}
+@media (max-width:860px){
+  .live-top__acts{gap:8px}
+  .bell{position:static}
+  .bell__panel{left:12px;right:12px;width:auto;top:calc(100% + 6px);max-height:calc(100dvh - 170px)}
+}

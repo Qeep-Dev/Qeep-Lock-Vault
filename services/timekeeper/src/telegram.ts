@@ -6,7 +6,7 @@
  *   permanent  400 (chat not found, bad chat id), 403 (bot blocked, kicked, or removed from the group)
  *   retryable  429 (rate limit), 5xx, network failures, timeouts
  */
-import { TransportError, formatMessage, type OutgoingNotification, type Transport } from './transport';
+import { TransportError, formatTelegram, type OutgoingNotification, type Transport } from './transport';
 
 export const TELEGRAM_API = 'https://api.telegram.org';
 
@@ -17,6 +17,8 @@ export interface TelegramOptions {
   fetch?: FetchLike;
   timeoutMs?: number;
   apiBase?: string;
+  /** IANA zone for times in messages (NOTIFY_TIMEZONE). UTC is always shown as well. */
+  timeZone?: string;
 }
 
 /** Bot tokens look like `123456789:AA...`; anything else is a configuration error. */
@@ -44,7 +46,7 @@ export class TelegramTransport implements Transport {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           chat_id: n.target,
-          text: formatMessage(n.payload, n.requestStatus),
+          ...formatTelegram(n.payload, n.requestStatus, { timeZone: this.opts.timeZone, now: new Date() }),
           link_preview_options: { is_disabled: true },
         }),
         signal: AbortSignal.timeout(this.timeoutMs),

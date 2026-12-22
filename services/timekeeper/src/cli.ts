@@ -39,7 +39,7 @@ let transport: Transport;
 if (mode === 'telegram') {
   const token = process.env.TELEGRAM_BOT_TOKEN || fail('TIMEKEEPER_TRANSPORT=telegram needs TELEGRAM_BOT_TOKEN.');
   try {
-    transport = new TelegramTransport({ token });
+    transport = new TelegramTransport({ token, timeZone: process.env.NOTIFY_TIMEZONE || 'UTC' });
   } catch (err) {
     fail(err instanceof Error ? err.message : String(err));
   }

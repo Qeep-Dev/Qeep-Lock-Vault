@@ -94,9 +94,9 @@ export function Notifications({ vault }: { vault: Address }) {
 
 
   return (
-    <section className="card" aria-labelledby="ntT" style={{ marginTop: 16 }} data-testid="notifications">
+    <section className="card" id="notifications" aria-labelledby="ntT" style={{ marginTop: 16 }} data-testid="notifications">
       <h2 className="card__title" id="ntT">
-        Notifications
+        Telegram notifications
       </h2>
       <p className="card__sub">Get a Telegram message when a withdrawal is requested from this vault, so you or a Timekeeper can react during the Drip.</p>
       {!saved ? (
