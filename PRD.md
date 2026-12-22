@@ -319,7 +319,7 @@ Evidence is stored in the repository unless stated otherwise. The paths below ar
 | EV-16 | Cancel-only permission tests + permission invariant |
 | EV-17 | Flag tests (limit, second attempt, non-Timekeeper, after the Drip) + invariant that `executeAfter` never decreases |
 | EV-18 | Timekeeper list change tests |
-| EV-19 | Worker tests (dedup, rules) + testnet notification E2E with a test transport. P2 part: `services/timekeeper/test/timekeeper.test.ts` (one job per subscription per request, flag intents, retries, drop after 8, skips, lease, parallel workers) with the mock transport |
+| EV-19 | Worker tests (dedup, rules) + testnet notification E2E with a test transport. P2 part: `services/timekeeper/test/timekeeper.test.ts` (one job per subscription per request, flag intents, retries, drop after 8, skips, lease, parallel workers) with the mock transport. P3 part (testnet, December 22, 2026): request W-01 of vault `0xd4B9ADbA9eeBB7C1C7024341E94c4487d4e20447` at 10:05:18 UTC, one Telegram message at 10:05 UTC with a summary and a deep link |
 | EV-20 | Execute tests for ETH/ERC-20/fee-on-transfer/reentrancy/insufficient balance/old epoch |
 | EV-21 | Spill tests with a reverting token + post-Spill balance invariant |
 | EV-22 | Spill test while a Backup address change is pending |

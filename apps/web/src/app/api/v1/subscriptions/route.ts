@@ -5,4 +5,4 @@ import { route } from '@/server/route';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export const POST = route(handleCreateSubscription);
+export const POST = route(handleCreateSubscription, 'write');

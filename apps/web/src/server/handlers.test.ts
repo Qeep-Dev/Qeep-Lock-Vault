@@ -4,6 +4,7 @@ import { Indexer } from '@qeep/indexer';
 import { BACKUP_2, DEST_1, INDEXER_CONFIG, ROOT_1, VAULT_A, VAULT_B, basicLifecycle, newChain } from '@qeep/indexer/fixtures';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { rateLimit, readEnv, resetRateLimits, type Deps } from './api';
+import { resetSharedRateLimits, sharedRateLimit } from './limiter';
 import {
   handleActivity,
   handleChanges,
@@ -244,5 +245,38 @@ describe('rate limiting', () => {
     expect(limited.status).toBe(429);
     expect(limited.headers.get('retry-after')).toBe('58');
     expect(rateLimit(req, e, 61_001)).toBeNull();
+  });
+
+  it('shares the limit between server instances, separately per scope, and stores no IP address', async () => {
+    const e = { ...env, rateLimitPerMinute: 25, writeLimitPerMinute: 2 };
+    const req = new Request('http://localhost/', { headers: { 'x-forwarded-for': '203.0.113.77' } });
+    const t = Date.parse('2026-12-22T10:00:10Z');
+    const hit = (scope: 'read' | 'write', at = t) => sharedRateLimit(req, e, h, scope, at);
+    resetSharedRateLimits();
+    for (let i = 0; i < 20; i++) expect(await hit('read')).toBeNull();
+    resetSharedRateLimits(); // the next requests land on another instance
+    const statuses = [];
+    for (let i = 0; i < 12; i++) statuses.push((await hit('read'))?.status ?? 200);
+    expect(statuses.slice(0, 9)).toEqual(Array(9).fill(200));
+    expect(statuses.slice(9)).toEqual([429, 429, 429]);
+
+    expect(await hit('write')).toBeNull();
+    resetSharedRateLimits();
+    expect(await hit('write')).toBeNull();
+    const limited = (await hit('write'))!;
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get('retry-after')).toBe('50');
+    expect(await hit('write', t + 60_000)).toBeNull();
+
+    const stored = await withTx(h, (tx) => tx.select().from(tables.apiRateWindow));
+    expect(stored.length).toBeGreaterThan(0);
+    expect(JSON.stringify(stored)).not.toContain('203.0.113');
+  });
+
+  it('lets requests through when the shared counters cannot be reached', async () => {
+    resetSharedRateLimits();
+    const req = new Request('http://localhost/', { headers: { 'x-forwarded-for': '203.0.113.78' } });
+    const broken = { ...h, schema: 'missing_schema' };
+    for (let i = 0; i < 3; i++) expect(await sharedRateLimit(req, { ...env, writeLimitPerMinute: 10 }, broken, 'write')).toBeNull();
   });
 });

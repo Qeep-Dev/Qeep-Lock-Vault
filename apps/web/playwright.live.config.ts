@@ -13,7 +13,7 @@ export default defineConfig({
   expect: { timeout: 15_000 },
   workers: 1,
   reporter: [['list'], ['json', { outputFile: 'test-results/live-report.json' }]],
-  use: { baseURL: `http://localhost:${port}`, trace: 'retain-on-failure', acceptDownloads: true, ...devices['Desktop Chrome'], viewport: { width: 1280, height: 900 } },
+  use: { actionTimeout: 60_000, baseURL: `http://localhost:${port}`, trace: 'retain-on-failure', acceptDownloads: true, ...devices['Desktop Chrome'], viewport: { width: 1280, height: 900 } },
   webServer: {
     command: 'pnpm exec tsx scripts/live-e2e-server.ts',
     port,

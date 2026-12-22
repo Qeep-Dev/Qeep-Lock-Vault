@@ -18,6 +18,9 @@ const TAG: Record<LiveRequest['state'], { cls: string; label: string }> = {
   spilled: { cls: 'tag--cancelled', label: 'Cancelled' },
 };
 
+/** Durations a Timekeeper can choose (UF-12). A request can be extended once, so the longest is the default. */
+const EXTENSIONS = [3600n, 7200n, 14400n, TK_MAX_EXT];
+
 export const reqLabel = (id: bigint) => `W-${id.toString().padStart(2, '0')}`;
 
 export function assetOf(snap: VaultSnapshot, asset: Address): AssetBalance {
@@ -98,6 +101,7 @@ export function RequestCard({
   detailHref: string;
 }) {
   const { address } = useAccount();
+  const [ext, setExt] = useState<bigint>(TK_MAX_EXT);
   const a = assetOf(snap, r.asset);
   // Live state from the ticking chain clock: a pending request turns ready without a reload.
   const state: LiveRequest['state'] = r.state === 'pending' && now >= r.executeAfter ? 'ready' : r.state;
@@ -154,7 +158,7 @@ export function RequestCard({
         <span>
           {pend ? 'Ready at' : 'Ready since'} <b className="num">{when(r.executeAfter)}</b>
         </span>
-        {r.flagged && <span>Extended by a Timekeeper</span>}
+        {r.flagged && <span>Your Timekeeper pushed the ready time later.</span>}
       </p>
       {!open && <p className="req__perm">{closedNote({ ...r, state }, snap)}</p>}
       {full && open && (
@@ -212,16 +216,28 @@ export function RequestCard({
               </div>
             </div>
             {snap.config.timekeepers.length > 0 && (
-              <WalletAction
-                label={`Extend delay by ${duration(TK_MAX_EXT)}`}
-                busyLabel="Extending…"
-                vault={snap.address}
-                functionName="flag"
-                args={[r.id, TK_MAX_EXT]}
-                disabled={!pend || r.flagged || !isTk}
-                why={!pend ? 'The Drip has ended.' : r.flagged ? null : !isTk ? 'Connect a Timekeeper wallet to use this.' : null}
-                onDone={onChanged}
-              />
+              <div>
+                <label className="field__label" htmlFor={`ext-${r.id}`}>
+                  Extend by
+                </label>
+                <select className="input" id={`ext-${r.id}`} value={ext.toString()} onChange={(e) => setExt(BigInt(e.target.value))} disabled={!pend || r.flagged || !isTk} style={{ marginBottom: 8 }}>
+                  {EXTENSIONS.map((x) => (
+                    <option key={x.toString()} value={x.toString()}>
+                      {duration(x)}
+                    </option>
+                  ))}
+                </select>
+                <WalletAction
+                  label={`Extend delay by ${duration(ext)}`}
+                  busyLabel="Extending…"
+                  vault={snap.address}
+                  functionName="flag"
+                  args={[r.id, ext]}
+                  disabled={!pend || r.flagged || !isTk}
+                  why={!pend ? 'The Drip has ended.' : r.flagged ? null : !isTk ? 'Connect a Timekeeper wallet to use this.' : null}
+                  onDone={onChanged}
+                />
+              </div>
             )}
           </li>
           <li className="role">

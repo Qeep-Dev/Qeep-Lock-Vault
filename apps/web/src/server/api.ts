@@ -20,6 +20,8 @@ export interface ApiEnv {
   staleAfterSeconds: number;
   statusMaxAgeSeconds: number;
   rateLimitPerMinute: number;
+  /** Subscription changes per client and minute. */
+  writeLimitPerMinute: number;
   telegramBot: string | null;
 }
 
@@ -34,6 +36,7 @@ export function readEnv(env: Record<string, string | undefined> = process.env): 
     staleAfterSeconds: Number(env.API_STALE_AFTER_SECONDS || 30),
     statusMaxAgeSeconds: Number(env.API_STATUS_MAX_AGE_SECONDS || 60),
     rateLimitPerMinute: Number(env.API_RATE_LIMIT_PER_MINUTE || 120),
+    writeLimitPerMinute: Number(env.API_WRITE_LIMIT_PER_MINUTE || 10),
     telegramBot: /^[A-Za-z0-9_]{5,32}$/.test(telegram) ? telegram : null,
   };
 }
@@ -184,7 +187,7 @@ export const inputErrorResponse = (e: InputError) => apiError(400, e.code, e.mes
 
 /*
  * Fixed one-minute window per client IP, per server instance. Serverless deployments run several
- * instances, so this is a floor, not a guarantee; a shared limiter arrives with hosting (DR-33, DR-43).
+ * instances, so this is only the first layer; `limiter.ts` adds counters shared by all instances (DR-33).
  */
 const windows = new Map<string, { start: number; count: number }>();
 

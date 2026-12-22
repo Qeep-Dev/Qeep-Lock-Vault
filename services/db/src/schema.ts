@@ -364,3 +364,17 @@ export const workerCursor = pgTable(
   },
   (t) => [primaryKey({ columns: [t.worker, t.chainId] })],
 );
+
+/**
+ * Shared API rate limit counters (DR-33), one row per client and minute. `client` is a keyed hash, never an IP
+ * address. Rows are deleted a few minutes after their window.
+ */
+export const apiRateWindow = pgTable(
+  'api_rate_window',
+  {
+    client: text('client').notNull(),
+    windowStart: ts('window_start').notNull(),
+    hits: integer('hits').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.client, t.windowStart] }), index('api_rate_window_start_idx').on(t.windowStart)],
+);

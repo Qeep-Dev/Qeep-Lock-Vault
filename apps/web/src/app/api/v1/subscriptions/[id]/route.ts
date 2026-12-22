@@ -5,4 +5,4 @@ import { route } from '@/server/route';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export const DELETE = route(handleDeleteSubscription);
+export const DELETE = route(handleDeleteSubscription, 'write');

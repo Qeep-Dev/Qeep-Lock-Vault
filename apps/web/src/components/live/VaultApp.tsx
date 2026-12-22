@@ -7,15 +7,17 @@ import { zeroAddress, type Address, type Hex } from 'viem';
 import { ChangeKind, FIRST_RESERVED_LEAF, LEAVES, LOW_KEYS_WARNING, MAX_ASSETS, MAX_DELAY, MAX_TIMEKEEPERS, encodeChangeData } from '@qeep/sdk';
 import { discardOutbox, sendEth, sendOutbox, TxFailedError, type QIntent, type TxStageEvent } from '@/vault/actions';
 import { LIVE_NETWORK, explorerAddress, explorerTx } from '@/vault/chain';
-import { listOutbox, qkeyForVault, type OutboxItem, type StoredQKey } from '@/vault/qkey-store';
+import { listOutbox, qkeysForVault, updateQKey, type OutboxItem, type StoredQKey } from '@/vault/qkey-store';
 import { fetchActivity, tokenMeta, type ApiActivity, type LiveRequest, type VaultSnapshot } from '@/vault/reads';
 import { lockQKey, useUnlocked } from '@/vault/session';
 import { AuthorizeDialog, UnlockPanel, type AuthorizeRequest } from './AuthorizeDialog';
 import { NetworkBanners, RpcError, TxProgress, checkAddress, countdown, dripLabel, duration, fmtAmount, parseAmount, short, useCanWrite, useChainNow, useVault, when } from './kit';
 import { RequestCard, WalletAction, assetOf, reqLabel } from './RequestCard';
+import { Rotate } from './Rotate';
+import { SpillSuggestions, addAssetRequest } from './SpillSuggestions';
 import { TokenLogo } from './TokenLogo';
 import { Notifications } from './Notifications';
-import { backupFileName } from './Setup';
+import { backupFileName } from './NewQKey';
 
 export type VaultView = 'overview' | 'deposit' | 'withdrawals' | 'security';
 const CHANGE_LABEL: Record<string, string> = {
@@ -30,7 +32,10 @@ const CHANGE_LABEL: Record<string, string> = {
 export function VaultApp({ address, view, requestId }: { address: Address; view: VaultView; requestId: bigint | null }) {
   const { snap, status, error, loading, reload } = useVault(address);
   const now = useChainNow(snap?.timestamp);
-  const [qk, setQk] = useState<StoredQKey | null>(null);
+  const [keys, setKeys] = useState<StoredQKey[]>([]);
+  // The Q-Key whose root is active on the chain; after a rotation applies this switches to the new one (UF-16).
+  const active = snap ? keys.find((k) => k.root.toLowerCase() === snap.config.root.toLowerCase()) : undefined;
+  const qk = active ?? keys[0] ?? null;
   const [auth, setAuth] = useState<AuthorizeRequest | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [outbox, setOutbox] = useState<OutboxItem[]>([]);
@@ -38,7 +43,7 @@ export function VaultApp({ address, view, requestId }: { address: Address; view:
 
   const refreshLocal = useCallback(async () => {
     if (!LIVE_NETWORK) return;
-    setQk(await qkeyForVault(LIVE_NETWORK.chain.id, address).catch(() => null));
+    setKeys(await qkeysForVault(LIVE_NETWORK.chain.id, address).catch(() => []));
     setOutbox((await listOutbox().catch(() => [])).filter((o) => o.vault.toLowerCase() === address.toLowerCase()));
   }, [address]);
   useEffect(() => {
@@ -46,8 +51,20 @@ export function VaultApp({ address, view, requestId }: { address: Address; view:
     void refreshLocal();
   }, [refreshLocal]);
 
+  // After a rotation applied: mark the new Q-Key as current and archive the replaced one.
+  useEffect(() => {
+    if (!active) return;
+    const replaced = active.status === 'deployed' ? [] : keys.filter((k) => k.id !== active.id && k.status === 'deployed' && k.vaults.length === 1);
+    if (active.status === 'deployed') return;
+    void (async () => {
+      await updateQKey(active.id, (k) => (k.status = 'deployed'));
+      for (const r of replaced) await updateQKey(r.id, (k) => (k.status = 'archived'));
+      await refreshLocal();
+    })().catch(() => undefined);
+  }, [active, keys, refreshLocal]);
+
   // The device's Q-Key matches the vault's active root; otherwise Q-Key actions are disabled (stale backup).
-  const qkActive = !!(qk && snap && qk.root.toLowerCase() === snap.config.root.toLowerCase());
+  const qkActive = !!active;
   const base = `/app/v/${LIVE_NETWORK?.chain.id}/${address.toLowerCase()}`;
 
   const ask = (r: AuthorizeRequest) => setAuth(r);
@@ -99,10 +116,10 @@ export function VaultApp({ address, view, requestId }: { address: Address; view:
         </div>
       )}
 
-      <QKeyStatus qk={qk} active={qkActive} unlocked={!!unlocked} snap={snap} />
+      <QKeyStatus qk={qk} active={qkActive} unlocked={!!unlocked} snap={snap} base={base} />
       <Outbox items={outbox} qk={qk} onChanged={() => done('Transaction confirmed.')} onDiscarded={refreshLocal} now={now} />
 
-      {view === 'overview' && <Overview snap={snap} now={now} qkActive={qkActive} onCancelQ={cancelQ} onChanged={() => void reload()} base={base} safeBlock={status?.safeBlock ?? null} />}
+      {view === 'overview' && <Overview snap={snap} now={now} ask={ask} qkActive={qkActive} onCancelQ={cancelQ} onChanged={() => void reload()} base={base} safeBlock={status?.safeBlock ?? null} />}
       {view === 'deposit' && <Deposit snap={snap} onChanged={() => void reload()} />}
       {view === 'withdrawals' &&
         (requestId !== null ? (
@@ -122,7 +139,7 @@ export function VaultApp({ address, view, requestId }: { address: Address; view:
         ) : (
           <Withdrawals snap={snap} now={now} qkActive={qkActive} onCancelQ={cancelQ} onChanged={() => void reload()} base={base} ask={ask} />
         ))}
-      {view === 'security' && <Security snap={snap} now={now} qk={qk} qkActive={qkActive} ask={ask} onChanged={() => void reload()} />}
+      {view === 'security' && <Security snap={snap} now={now} keys={keys} onPrepared={() => void refreshLocal()} qk={qk} qkActive={qkActive} ask={ask} onChanged={() => void reload()} />}
 
       <AuthorizeDialog
         req={auth}
@@ -162,7 +179,7 @@ function Head({ address, qk }: { address: Address; qk: StoredQKey | null }) {
   );
 }
 
-function QKeyStatus({ qk, active, unlocked, snap }: { qk: StoredQKey | null; active: boolean; unlocked: boolean; snap: VaultSnapshot }) {
+function QKeyStatus({ qk, active, unlocked, snap, base }: { qk: StoredQKey | null; active: boolean; unlocked: boolean; snap: VaultSnapshot; base: string }) {
   if (!qk) return null;
   if (!active)
     return (
@@ -175,7 +192,8 @@ function QKeyStatus({ qk, active, unlocked, snap }: { qk: StoredQKey | null; act
     <div style={{ marginBottom: 16 }}>
       {low && (
         <p className="note note--warn" role="status">
-          <b>{snap.keysLeft} one-time keys left.</b> Rotate your Q-Key root.
+          <b>{snap.keysLeft} one-time keys left.</b>{' '}
+          {snap.pending.some((p) => p.name === 'ROOT') ? 'A new Q-Key root is queued.' : <Link href={`${base}/security#rotate`}>Rotate your Q-Key root.</Link>}
         </p>
       )}
       {unlocked ? (
@@ -374,7 +392,7 @@ function Assets({ snap }: { snap: VaultSnapshot }) {
   );
 }
 
-function Overview({ snap, now, qkActive, onCancelQ, onChanged, base, safeBlock }: { snap: VaultSnapshot; now: bigint; qkActive: boolean; onCancelQ: (r: LiveRequest) => void; onChanged: () => void; base: string; safeBlock: number | null }) {
+function Overview({ snap, now, ask, qkActive, onCancelQ, onChanged, base, safeBlock }: { snap: VaultSnapshot; now: bigint; ask: (r: AuthorizeRequest) => void; qkActive: boolean; onCancelQ: (r: LiveRequest) => void; onChanged: () => void; base: string; safeBlock: number | null }) {
   const live = snap.requests.filter((r) => r.state === 'pending' || r.state === 'ready').sort((a, b) => Number(a.executeAfter - b.executeAfter));
   const ready = live.filter((r) => now >= r.executeAfter).length;
   const waiting = live.length - ready;
@@ -446,6 +464,7 @@ function Overview({ snap, now, qkActive, onCancelQ, onChanged, base, safeBlock }
           Assets
         </h2>
         <Assets snap={snap} />
+        <SpillSuggestions snap={snap} qkActive={qkActive} ask={ask} />
       </section>
       <section aria-labelledby="ovL">
         <h2 className="h-sec" id="ovL">
@@ -681,7 +700,7 @@ function Withdrawals({
   );
 }
 
-function Security({ snap, now, qk, qkActive, ask, onChanged }: { snap: VaultSnapshot; now: bigint; qk: StoredQKey | null; qkActive: boolean; ask: (r: AuthorizeRequest) => void; onChanged: () => void }) {
+function Security({ snap, now, keys, onPrepared, qk, qkActive, ask, onChanged }: { snap: VaultSnapshot; now: bigint; keys: StoredQKey[]; onPrepared: () => void; qk: StoredQKey | null; qkActive: boolean; ask: (r: AuthorizeRequest) => void; onChanged: () => void }) {
   const c = snap.config;
   const [kind, setKind] = useState<number>(ChangeKind.BACKUP);
   const [value, setValue] = useState('');
@@ -728,16 +747,7 @@ function Security({ snap, now, qk, qkActive, ask, onChanged }: { snap: VaultSnap
     if (c.assets.length >= MAX_ASSETS) return setTokenErr(`Spill covers at most ${MAX_ASSETS} assets.`);
     const m = await tokenMeta(t);
     setTokenErr('');
-    ask({
-      intent: { type: 'addAsset', token: t },
-      title: 'Add an asset to Spill',
-      rows: [
-        { k: 'Token', v: <span className="addr">{t}</span> },
-        { k: 'Symbol', v: `${m.symbol} (${m.decimals} decimals)` },
-        { k: 'Takes effect', v: 'Immediately' },
-      ],
-      label: `Asset added: ${m.symbol}`,
-    });
+    ask(addAssetRequest(t, m));
   }
 
   function spill() {
@@ -901,7 +911,9 @@ function Security({ snap, now, qk, qkActive, ask, onChanged }: { snap: VaultSnap
         </div>
       </form>
 
-      <Notifications vault={snap.address} />
+      <Rotate snap={snap} now={now} keys={keys} qkActive={qkActive} ask={ask} onPrepared={onPrepared} />
+
+      <Notifications vault={snap.address} assets={snap.balances} />
 
       <section className="card spill" aria-labelledby="spT" style={{ marginTop: 16 }}>
         <h2 className="card__title" id="spT">
