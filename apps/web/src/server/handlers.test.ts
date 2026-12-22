@@ -214,7 +214,8 @@ describe('subscriptions', () => {
   it('creates an unverified subscription and deletes it with the management token', async () => {
     const r = await body(await handleCreateSubscription(post({ chainId: CHAIN, vault: VAULT_A, channel: 'telegram', rules: { newDestination: true } }), {}, withBot()));
     expect(r.status).toBe(201);
-    expect(r.json.data.startLink).toMatch(/^https:\/\/t\.me\/qeep_test_bot\?start=[A-Za-z0-9_-]{43}$/);
+    expect(r.json.data.startLink).toMatch(/^https:\/\/t\.me\/qeep_test_bot\?start=p[A-Za-z0-9_-]{43}$/);
+    expect(r.json.data.startGroupLink).toMatch(/^https:\/\/t\.me\/qeep_test_bot\?startgroup=g[A-Za-z0-9_-]{43}$/);
     const [row] = (await withTx(h, (tx) => tx.select().from(tables.notificationSubscription))).filter((x) => x.id === r.json.data.id);
     expect(row).toMatchObject({ targetCiphertext: null, verifiedAt: null, channel: 'telegram' });
 

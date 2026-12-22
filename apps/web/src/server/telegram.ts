@@ -6,6 +6,10 @@
  * - The only accepted command is `/start <token>` (private chat, from a `?start=` link) or
  *   `/start@<bot> <token>` (group, from a `?startgroup=` link). The chat id becomes the delivery target,
  *   stored encrypted by verifySubscription. Nothing else from the update is stored or logged.
+ * - Link payloads carry a one-letter chat type prefix (START_PREFIX) in front of the one-time token. A payload
+ *   sent from the other chat type gets a hint and does not use up the token. Telegram Desktop can auto-send a
+ *   startgroup payload in the private chat with the bot before the user picks the group. Unprefixed tokens
+ *   (links created before the prefix) are accepted from either chat type.
  * - The handler answers 200 for every authentic update it has finished with, so Telegram does not resend it.
  *   It answers 503 when the database is unreachable, so Telegram retries later.
  */
@@ -41,9 +45,25 @@ export const REPLIES = {
   expired: 'This link has expired. Create a new notification link in the QEEP app.',
   invalid: 'This link is not valid or was already used. Create a new notification link in the QEEP app.',
   noToken: 'Open the notification link from the QEEP app to turn on notifications.',
+  groupLinkInPrivate: 'This link turns on QEEP notifications for a group. Pick the group in Telegram to finish.',
+  privateLinkInGroup: 'This link is for a private chat with the bot. To use a group, choose "Add to a Telegram group" in the QEEP app.',
 } as const;
 
-export type StartCommand = { chatId: string; token: string | null };
+/** Chat type marker in front of the start token in the app's links. Tokens are 43 base64url characters. */
+export const START_PREFIX = { private: 'p', group: 'g' } as const;
+const TOKEN_LENGTH = 43;
+
+export type ChatKind = 'private' | 'group';
+export type StartCommand = { chatId: string; chat: ChatKind; token: string | null; tokenFor: ChatKind | null };
+
+/** Splits a link payload into the token and the chat type it was issued for (null: either type). */
+export function splitStartPayload(payload: string): { token: string; tokenFor: ChatKind | null } {
+  if (payload.length === TOKEN_LENGTH + 1) {
+    if (payload[0] === START_PREFIX.private) return { token: payload.slice(1), tokenFor: 'private' };
+    if (payload[0] === START_PREFIX.group) return { token: payload.slice(1), tokenFor: 'group' };
+  }
+  return { token: payload, tokenFor: null };
+}
 
 interface TelegramUpdate {
   message?: { text?: unknown; chat?: { id?: unknown; type?: unknown } };
@@ -64,8 +84,9 @@ export function parseStart(update: unknown, botUsername: string | null): StartCo
   if (m[1] && (!botUsername || m[1].toLowerCase() !== botUsername.toLowerCase())) return null;
   // In a group, a bare /start may be meant for another bot; only answer commands addressed to this one.
   if (type !== 'private' && !m[1]) return null;
-  const token = m[2] && /^[A-Za-z0-9_-]{20,64}$/.test(m[2]) ? m[2] : null;
-  return { chatId: String(id), token };
+  const chat: ChatKind = type === 'private' ? 'private' : 'group';
+  if (!m[2] || !/^[A-Za-z0-9_-]{20,64}$/.test(m[2])) return { chatId: String(id), chat, token: null, tokenFor: null };
+  return { chatId: String(id), chat, ...splitStartPayload(m[2]) };
 }
 
 function secretMatches(header: string | null, secret: string) {
@@ -117,6 +138,11 @@ export async function handleTelegramWebhook(req: Request, _p: Record<string, str
   const send = deps.fetch ?? ((u: string, i: RequestInit) => fetch(u, i));
   if (!cmd.token) {
     await reply(tg, cmd.chatId, REPLIES.noToken, send);
+    return json({ ok: true });
+  }
+  if (cmd.tokenFor && cmd.tokenFor !== cmd.chat) {
+    // Leave the token unused so the right chat can still complete the opt-in.
+    await reply(tg, cmd.chatId, cmd.chat === 'private' ? REPLIES.groupLinkInPrivate : REPLIES.privateLinkInGroup, send);
     return json({ ok: true });
   }
   if (!deps.db) return unavailable();
