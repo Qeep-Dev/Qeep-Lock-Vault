@@ -14,7 +14,7 @@ export const viewport: Viewport = { themeColor: '#F0EBDF' };
 export default function StatesPage() {
   if (QEEP_ENV === 'mainnet') notFound();
   return (
-    <PageFrame action={<a className="btn btn--line btn--sm" href="/app">Back to app</a>}>
+    <PageFrame>
       <header className="view__head" style={{ marginBottom: 20 }}>
         <h1 id="viewTitle" tabIndex={-1}>Live UI states</h1>
         <p>How the live app will present network, data, signing, and role states. Simulated with example data.</p>

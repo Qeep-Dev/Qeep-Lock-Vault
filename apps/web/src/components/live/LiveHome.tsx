@@ -8,7 +8,6 @@ import { assertQeepVault, NotQeepVaultError } from '@/vault/reads';
 import { APPROVED } from './copy';
 import { NetworkBanners, checkAddress, short } from './kit';
 import { useOnline } from './useOnline';
-import { WalletBar } from './WalletBar';
 
 export const vaultHref = (address: string, view = 'overview') => `/app/v/${LIVE_NETWORK?.chain.id}/${address.toLowerCase()}/${view}`;
 
@@ -57,9 +56,7 @@ export function LiveHome() {
         <p>Create a vault, open one on this device, or restore a Q-Key from its backup. This is a testnet: use test funds only.</p>
       </header>
 
-      <WalletBar />
-
-      <section className="card" style={{ marginTop: 16 }} aria-labelledby="localT" data-testid="local-vaults">
+      <section className="card" aria-labelledby="localT" data-testid="local-vaults">
         <h2 className="card__title" id="localT">
           Open a vault on this device
         </h2>
