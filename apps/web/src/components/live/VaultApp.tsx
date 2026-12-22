@@ -8,11 +8,15 @@ import { ChangeKind, FIRST_RESERVED_LEAF, LEAVES, LOW_KEYS_WARNING, MAX_ASSETS, 
 import { discardOutbox, sendEth, sendOutbox, TxFailedError, type QIntent, type TxStageEvent } from '@/vault/actions';
 import { LIVE_NETWORK, explorerAddress, explorerTx } from '@/vault/chain';
 import { listOutbox, qkeysForVault, updateQKey, type OutboxItem, type StoredQKey } from '@/vault/qkey-store';
-import { fetchActivity, tokenMeta, type ApiActivity, type LiveRequest, type VaultSnapshot } from '@/vault/reads';
+import { tokenMeta, type LiveRequest, type VaultSnapshot } from '@/vault/reads';
 import { lockQKey, useUnlocked } from '@/vault/session';
 import { AuthorizeDialog, UnlockPanel, type AuthorizeRequest } from './AuthorizeDialog';
 import { NetworkBanners, RpcError, TxProgress, checkAddress, countdown, dripLabel, duration, fmtAmount, parseAmount, short, useCanWrite, useChainNow, useVault, when } from './kit';
 import { RequestCard, WalletAction, assetOf, reqLabel } from './RequestCard';
+import { Activity } from './Activity';
+import { Loader } from './Loader';
+import { CopyAddress, STARS, UsdTotal, useEthUsd, useHidden } from './Money';
+import { usdText, usdValue } from '@/vault/usd';
 import { Rotate } from './Rotate';
 import { SpillSuggestions, addAssetRequest } from './SpillSuggestions';
 import { TokenLogo } from './TokenLogo';
@@ -79,7 +83,7 @@ export function VaultApp({ address, view, requestId }: { address: Address; view:
       <>
         <NetworkBanners status={status} />
         <Head address={address} qk={qk} />
-        {loading && <p role="status">Reading the vault from the chain…</p>}
+        {loading && <Loader title="Opening your vault" sub="Reading balances and withdrawals from the chain." />}
         {error && <RpcError message={error} onRetry={() => void reload()} />}
       </>
     );
@@ -164,7 +168,7 @@ function Head({ address, qk }: { address: Address; qk: StoredQKey | null }) {
         Vault <span className="num">{short(address)}</span>
       </h1>
       <p>
-        <span className="addr">{address}</span>
+        <CopyAddress address={address} />
         {link && (
           <>
             {' · '}
@@ -279,99 +283,16 @@ function Outbox({ items, qk, onChanged, onDiscarded, now }: { items: OutboxItem[
   );
 }
 
-function activityText(a: ApiActivity, snap: VaultSnapshot): string {
-  const args = a.args as Record<string, string>;
-  const amt = (asset: string | undefined, v: string | undefined) => {
-    const m = assetOf(snap, (asset as Address) ?? zeroAddress);
-    return v ? `${fmtAmount(BigInt(v), m.decimals)} ${m.symbol}` : '';
-  };
-  switch (a.event) {
-    case 'EthReceived':
-      return `Deposited ${amt(zeroAddress, args.amount)}`;
-    case 'Transfer': {
-      // Any token contract can send here; only tokens in the asset list are shown with an amount and symbol.
-      const known = snap.balances.some((b) => b.asset.toLowerCase() === a.contract.toLowerCase());
-      return known ? `Deposited ${amt(a.contract, args.value)}` : `Unlisted token received (${short(a.contract)})`;
-    }
-    case 'WithdrawRequested':
-      return `${reqLabel(BigInt(args.requestId))} requested: ${amt(args.asset, args.amount)}`;
-    case 'WithdrawCancelled':
-      return `${reqLabel(BigInt(args.requestId))} cancelled`;
-    case 'WithdrawFlagged':
-      return `${reqLabel(BigInt(args.requestId))} extended by a Timekeeper`;
-    case 'WithdrawExecuted':
-      return `${reqLabel(BigInt(args.requestId))} executed`;
-    case 'Spilled':
-      return 'Emergency Spill to the backup address';
-    case 'SpillAsset':
-      return `Spill ${args.ok === 'true' || (args.ok as unknown) === true ? 'sent' : 'could not send'} ${amt(args.asset, args.amount)}`;
-    case 'ChangeQueued':
-      return `Change queued: ${CHANGE_LABEL[['BACKUP', 'ROOT', 'TK_ADD', 'TK_REMOVE', 'CANCEL_ADDR', 'ASSET_REMOVE'][Number(args.kind)]] ?? 'configuration'}`;
-    case 'ChangeCancelled':
-      return 'Change cancelled';
-    case 'ChangeApplied':
-      return 'Change applied';
-    case 'AssetAdded':
-      return 'Asset added to Spill';
-    case 'LeafUsed':
-      return `One-time key ${Number(args.leafIndex) + 1} used`;
-    case 'VaultCreated':
-      return 'Vault created';
-    default:
-      return a.event;
-  }
-}
-
-function Activity({ snap, safeBlock }: { snap: VaultSnapshot; safeBlock: number | null }) {
-  const [items, setItems] = useState<ApiActivity[] | null | undefined>(undefined);
-  useEffect(() => {
-    let live = true;
-    fetchActivity(snap.address, 20).then((x) => live && setItems(x));
-    return () => {
-      live = false;
-    };
-  }, [snap.address, snap.blockNumber]);
-  if (items === undefined) return <p className="muted">Loading activity…</p>;
-  if (items === null) return <p className="muted">Activity is not available yet. The indexer may still be catching up; balances and requests above come from the chain.</p>;
-  const list = items.filter((a) => a.event !== 'LeafUsed');
-  if (!list.length) return <p className="muted">No activity yet.</p>;
-  return (
-    <div className="card">
-      {list.map((a) => {
-        const link = explorerTx(a.txHash);
-        return (
-          <div className="act" key={`${a.txHash}:${a.logIndex}`}>
-            <div className="act__x">
-              <b>{activityText(a, snap)}</b>
-              <span>
-                Block <span className="num">{a.blockNumber}</span>
-                {/* DR-27: events above the safe block are included by the sequencer but not yet posted to L1. */}
-                {safeBlock !== null && a.blockNumber > safeBlock && <> · unconfirmed</>}
-                {link && (
-                  <>
-                    {' · '}
-                    <a href={link} target="_blank" rel="noreferrer">
-                      transaction
-                    </a>
-                  </>
-                )}
-              </span>
-            </div>
-            <span className="act__t num">{new Date(a.blockTime).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
 function Assets({ snap }: { snap: VaultSnapshot }) {
+  const hidden = useHidden();
+  const price = useEthUsd();
   const open = (asset: Address) =>
     snap.requests.filter((r) => (r.state === 'pending' || r.state === 'ready') && r.asset.toLowerCase() === asset.toLowerCase()).reduce((s, r) => s + r.amount, 0n);
   return (
     <div className="card">
       {snap.balances.map((b) => {
         const p = open(b.asset);
+        const usd = price ? usdValue(snap.chainId, b, price) : null;
         return (
           <div className="asset" key={b.asset}>
             <TokenLogo asset={b.asset} symbol={b.symbol} />
@@ -381,9 +302,10 @@ function Assets({ snap }: { snap: VaultSnapshot }) {
             </div>
             <div className="asset__bal">
               <b className="num">
-                {fmtAmount(b.amount, b.decimals)} {b.symbol}
+                {hidden ? STARS : `${fmtAmount(b.amount, b.decimals)} ${b.symbol}`}
               </b>
-              {p > 0n && <span className="num">{fmtAmount(p, b.decimals)} in open withdrawals</span>}
+              {usd !== null && <span className="num">{hidden ? STARS : `≈ ${usdText(usd)}`}</span>}
+              {p > 0n && <span className="num">{hidden ? STARS : fmtAmount(p, b.decimals)} in open withdrawals</span>}
             </div>
           </div>
         );
@@ -419,6 +341,7 @@ function Overview({ snap, now, ask, qkActive, onCancelQ, onChanged, base, safeBl
             </Link>
           </div>
         </div>
+        <UsdTotal balances={snap.balances} label="Total assets" />
         <dl className="vsum__facts">
           <div>
             <dt>Q-Key</dt>
@@ -446,6 +369,13 @@ function Overview({ snap, now, ask, qkActive, onCancelQ, onChanged, base, safeBl
           </div>
         </dl>
       </section>
+      <section aria-labelledby="ovA">
+        <h2 className="h-sec" id="ovA">
+          Assets
+        </h2>
+        <Assets snap={snap} />
+        <SpillSuggestions snap={snap} qkActive={qkActive} ask={ask} />
+      </section>
       <section aria-labelledby="ovW">
         <h2 className="h-sec" id="ovW">
           {live.length > 1 ? 'Withdrawals waiting' : live.length ? 'Withdrawal waiting' : 'Withdrawals'}
@@ -459,18 +389,11 @@ function Overview({ snap, now, ask, qkActive, onCancelQ, onChanged, base, safeBl
           </div>
         )}
       </section>
-      <section aria-labelledby="ovA">
-        <h2 className="h-sec" id="ovA">
-          Assets
-        </h2>
-        <Assets snap={snap} />
-        <SpillSuggestions snap={snap} qkActive={qkActive} ask={ask} />
-      </section>
       <section aria-labelledby="ovL">
         <h2 className="h-sec" id="ovL">
           Recent activity
         </h2>
-        <Activity snap={snap} safeBlock={safeBlock} />
+        <Activity snap={snap} safeBlock={safeBlock} base={base} />
       </section>
     </>
   );

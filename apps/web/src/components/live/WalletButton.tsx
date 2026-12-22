@@ -5,12 +5,13 @@ import { BaseError, UserRejectedRequestError } from 'viem';
 import { useAccount, useConnect, useConnectors, useDisconnect, type Connector } from 'wagmi';
 import { LIVE_NETWORK } from '@/vault/chain';
 import { short } from './kit';
+import { CopyAddress, MenuVaultTotal } from './Money';
 
 /*
  * Wallet connection (DR-68, XS-01), shown at the top right of the live app shell. Disconnected: one "Connect wallet"
  * button that opens a picker (a centered dialog on desktop, a bottom sheet on small screens). Connected: an address
- * chip whose menu shows the network, "Switch to …" when the wallet is on another chain, Copy address, and
- * Disconnect. The wallet pays gas and sends transactions; the Q-Key never reaches it.
+ * chip whose menu shows the network, the address (click to copy), the vault's total in USD, "Switch to …" when
+ * the wallet is on another chain, and Disconnect. The wallet pays gas and sends transactions; the Q-Key never reaches it.
  *
  * Which wallets appear: every EIP-6963 wallet that announced itself in this browser, with its own name and icon,
  * plus WalletConnect when a project ID is configured. The generic `injected` connector points at whichever wallet
@@ -67,7 +68,6 @@ export function WalletButton() {
   const refocus = useRef<'trigger' | 'connected' | 'disconnected' | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState(false);
-  const [copied, setCopied] = useState(false);
 
   // The account menu closes on Escape or a click outside; Escape returns focus to the chip.
   useEffect(() => {
@@ -188,17 +188,6 @@ export function WalletButton() {
     if (r === 'unsupported') setSwitchErr(`This wallet cannot use ${net.name}. Disconnect and choose another wallet.`);
   }
 
-  async function copyAddress() {
-    if (!address) return;
-    try {
-      await navigator.clipboard.writeText(address);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      /* clipboard unavailable: the full address is in the menu title */
-    }
-  }
-
   return (
     <div className="wbtn" data-testid="wallet-bar" ref={wrap}>
       {!isConnected ? (
@@ -232,9 +221,15 @@ export function WalletButton() {
                   {wrong ? 'Wrong network' : net.name}
                 </span>
               </p>
-              <p className="wbtn__addr addr" title={address}>
-                {address}
-              </p>
+              <div className="wbtn__card">
+                {address && (
+                  <div className="wbtn__row">
+                    <span>Wallet</span>
+                    <CopyAddress address={address} compact />
+                  </div>
+                )}
+                <MenuVaultTotal onNavigate={() => setMenu(false)} />
+              </div>
               {wrong && (
                 <button className="btn btn--amber btn--sm btn--block" type="button" disabled={switching} onClick={doSwitch} data-testid="switch-network">
                   {switching ? 'Switching…' : `Switch to ${net.name}`}
@@ -245,9 +240,6 @@ export function WalletButton() {
                   {switchErr}
                 </p>
               )}
-              <button className="wbtn__item" type="button" onClick={copyAddress}>
-                {copied ? 'Address copied' : 'Copy address'}
-              </button>
               <button
                 className="wbtn__item"
                 type="button"

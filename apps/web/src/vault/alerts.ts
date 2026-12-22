@@ -1,5 +1,5 @@
 /*
- * In-app alerts: turns indexed vault events into short notices for the bell panel and the deposit toast.
+ * In-app alerts: turns indexed vault events into short notices for the bell panel and the toasts.
  * Pure functions; polling and storage live in components/live/Alerts.tsx.
  *
  * The indexer records ERC-20 transfers from every token contract, and anyone can send a worthless or look-alike
@@ -22,6 +22,8 @@ export interface Notice extends Pos {
   kind: NoticeKind;
   title: string;
   detail: string;
+  /** The amount as written in `detail`, so it can be hidden. */
+  amount?: string;
   /** ISO block time. */
   time: string;
   txHash: string;
@@ -40,7 +42,6 @@ export type Listed = Record<string, TokenInfo>;
 
 const ETH: TokenInfo = { symbol: 'ETH', decimals: 18 };
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
-const reqId = (v: unknown) => `W-${String(v).padStart(2, '0')}`;
 
 export const isNewer = (a: Pos, b: Pos) => a.block > b.block || (a.block === b.block && a.logIndex > b.logIndex);
 
@@ -51,44 +52,63 @@ export function amountText(value: bigint, t: TokenInfo): string {
   return `${BigInt(i).toLocaleString('en-US')}${frac ? '.' + frac : ''} ${t.symbol}`;
 }
 
-export function toNotice(vault: string, a: ApiActivity, listed: Listed): Notice | null {
+/** What a request moves, by request id: executed and cancelled events carry only the id. */
+export type Requests = Record<string, { asset: string; to: string; amount: string }>;
+
+export function requestsIn(events: readonly ApiActivity[]): Requests {
+  const out: Requests = {};
+  for (const e of events) {
+    const a = e.args as Record<string, string>;
+    if (a.requestId !== undefined && a.asset && a.to && a.amount !== undefined) out[a.requestId] = { asset: a.asset, to: a.to, amount: a.amount };
+  }
+  return out;
+}
+
+export function toNotice(vault: string, a: ApiActivity, listed: Listed, requests: Requests = {}): Notice | null {
   const args = a.args as Record<string, string>;
   const base = { id: `${a.txHash}:${a.logIndex}`, vault: vault.toLowerCase(), block: a.blockNumber, logIndex: a.logIndex, time: a.blockTime, txHash: a.txHash, toast: false };
   const token = (asset: string): TokenInfo | undefined => (asset.toLowerCase() === zeroAddress ? ETH : listed[asset.toLowerCase()]);
-  const req = { view: `withdrawals/${args.requestId}` };
+  const req = { view: `withdrawals/${args.requestId}`, toast: true };
+  const r = requests[args.requestId];
+  const amount = (asset: string, v: string) => {
+    const t = token(asset);
+    return t ? amountText(BigInt(v), t) : `Token ${short(asset)}`;
+  };
   switch (a.event) {
     case 'EthReceived': {
       const v = BigInt(args.amount);
       if (v === 0n) return null;
-      return { ...base, kind: 'deposit', title: 'Deposit received', detail: `${amountText(v, ETH)} from ${short(args.from)}`, toast: true, view: 'overview' };
+      return { ...base, kind: 'deposit', title: 'Deposit received', amount: amountText(v, ETH), detail: `${amountText(v, ETH)} from ${short(args.from)}`, toast: true, view: 'overview' };
     }
     case 'Transfer': {
       const v = BigInt(args.value);
       if (v === 0n) return null;
       const t = listed[a.contract.toLowerCase()];
       if (!t) return { ...base, kind: 'deposit', title: 'Unlisted token received', detail: `Token ${short(a.contract)} is not in this vault's asset list.`, view: 'overview' };
-      return { ...base, kind: 'deposit', title: 'Deposit received', detail: `${amountText(v, t)} from ${short(args.from)}`, toast: true, view: 'overview' };
+      return { ...base, kind: 'deposit', title: 'Deposit received', amount: amountText(v, t), detail: `${amountText(v, t)} from ${short(args.from)}`, toast: true, view: 'overview' };
     }
     case 'WithdrawRequested': {
-      const t = token(args.asset);
-      return { ...base, ...req, kind: 'request', title: `${reqId(args.requestId)} requested`, detail: `${t ? amountText(BigInt(args.amount), t) : `Token ${short(args.asset)}`} to ${short(args.to)}` };
+      return { ...base, ...req, kind: 'request', title: `Withdrawal requested #${args.requestId}`, amount: amount(args.asset, args.amount), detail: `${amount(args.asset, args.amount)} to ${short(args.to)}` };
     }
     case 'WithdrawFlagged':
-      return { ...base, ...req, kind: 'flag', title: `${reqId(args.requestId)} extended`, detail: 'A Timekeeper extended the Drip.' };
+      return { ...base, ...req, kind: 'flag', title: `Withdrawal extended #${args.requestId}`, detail: 'A Timekeeper extended the Drip.' };
     case 'WithdrawCancelled':
-      return { ...base, ...req, kind: 'cancel', title: `${reqId(args.requestId)} cancelled`, detail: 'The funds stay in the vault.' };
+      return { ...base, ...req, kind: 'cancel', title: `Withdrawal cancelled #${args.requestId}`, amount: r && amount(r.asset, r.amount), detail: r ? `${amount(r.asset, r.amount)} stays in the vault.` : 'The funds stay in the vault.' };
     case 'WithdrawExecuted':
-      return { ...base, ...req, kind: 'execute', title: `${reqId(args.requestId)} executed`, detail: 'The withdrawal left the vault.' };
+      return { ...base, ...req, kind: 'execute', title: `Withdrawal executed #${args.requestId}`, amount: r && amount(r.asset, args.amountSent ?? r.amount), detail: r ? `${amount(r.asset, args.amountSent ?? r.amount)} sent to ${short(r.to)}` : 'The withdrawal left the vault.' };
     case 'Spilled':
-      return { ...base, kind: 'spill', title: 'Emergency Spill', detail: `Assets were sent to the backup address ${short(args.backup)}.`, view: 'overview' };
+      return { ...base, kind: 'spill', title: 'Emergency Spill', detail: `Assets were sent to the backup address ${short(args.backup)}.`, toast: true, view: 'overview' };
     case 'ChangeQueued':
-      return { ...base, kind: 'change', title: 'Security change queued', detail: 'Review it in Security before it takes effect.', view: 'security' };
+      return { ...base, kind: 'change', title: 'Security change queued', detail: 'Review it in Security before it takes effect.', toast: true, view: 'security' };
     case 'ChangeCancelled':
-      return { ...base, kind: 'change', title: 'Security change cancelled', detail: 'The current setting stays.', view: 'security' };
+      return { ...base, kind: 'change', title: 'Security change cancelled', detail: 'The current setting stays.', toast: true, view: 'security' };
     default:
       return null;
   }
 }
+
+/** `detail` with its amount replaced by `mask`. */
+export const maskDetail = (n: { detail: string; amount?: string }, mask: string) => (n.amount ? n.detail.replace(n.amount, () => mask) : n.detail);
 
 /** Newest position among events that happened before `since` (ms); events after it count as new. */
 export function baseline(events: readonly ApiActivity[], since: number): Pos {

@@ -4,7 +4,7 @@
  * Shared pieces of the live app: formatting, banners, transaction steps, and the vault data hook.
  * Markup reuses the approved prototype classes (DR-09). Live code never imports src/demo.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useRef } from 'react';
 import { formatUnits, getAddress, isAddress as viemIsAddress, parseUnits, type Address, type Hex } from 'viem';
 import { useAccount } from 'wagmi';
 import { LIVE_NETWORK, explorerTx } from '@/vault/chain';
@@ -94,6 +94,29 @@ export function useChainNow(base: bigint | undefined): bigint {
 
 /** Fired after every vault read, so deposit alerts appear together with the new balance (Alerts.tsx). */
 export const VAULT_READ_EVENT = 'qeep:vault-read';
+/** Sent by the alerts when a vault event is found that the displayed snapshot does not include yet. */
+export const VAULT_CHANGED_EVENT = 'qeep:vault-changed';
+
+/**
+ * Keeps balances and alerts in step. The sender lets listeners add promises to `wait` and shows its own part only
+ * when they settle, or after `ms`, so neither side can hold up the other for long.
+ */
+export interface VaultSync {
+  vault: string;
+  /** Block of the snapshot (read) or of the newest event (changed). */
+  block: number;
+  wait: Promise<unknown>[];
+}
+export async function syncVault(name: string, vault: string, block: number, ms: number): Promise<void> {
+  const detail: VaultSync = { vault: vault.toLowerCase(), block, wait: [] };
+  window.dispatchEvent(new CustomEvent(name, { detail }));
+  if (!detail.wait.length) return;
+  await Promise.race([Promise.allSettled(detail.wait), new Promise((r) => setTimeout(r, ms))]);
+}
+
+/** Everything an alert can be about: balances, request states, and pending changes. */
+const fingerprint = (s: VaultSnapshot) =>
+  JSON.stringify([s.balances.map((b) => [b.asset, b.amount.toString()]), s.requests.map((r) => [r.id.toString(), r.executeAfter.toString(), r.state === 'ready' ? 'pending' : r.state]), s.pending.map((p) => [p.kind, p.data])]);
 
 export interface VaultData {
   snap: VaultSnapshot | null;
@@ -109,14 +132,22 @@ export function useVault(address: Address | null, intervalMs = 12_000): VaultDat
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const online = useOnline();
+  const shown = useRef<VaultSnapshot | null>(null);
   const reload = useCallback(async () => {
     if (!address) return;
     try {
       const [s, st] = await Promise.all([readVault(address), fetchStatus()]);
+      // When something changed, wait briefly for its alert so the new balance and the toast appear together.
+      const prev = shown.current;
+      const changed = !!prev && prev.address === s.address && fingerprint(prev) !== fingerprint(s);
+      const synced = syncVault(VAULT_READ_EVENT, s.address, Number(s.blockNumber), 2_000);
+      if (changed) await synced;
+      // A slower, older read must not replace a newer one.
+      if (shown.current?.address === s.address && shown.current.blockNumber > s.blockNumber) return;
+      shown.current = s;
       setSnap(s);
       setStatus(st);
       setError(null);
-      window.dispatchEvent(new Event(VAULT_READ_EVENT));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -130,6 +161,16 @@ export function useVault(address: Address | null, intervalMs = 12_000): VaultDat
     const t = setInterval(() => void reload(), intervalMs);
     return () => clearInterval(t);
   }, [reload, intervalMs, online]);
+  useEffect(() => {
+    if (!address) return;
+    const onChanged = (e: Event) => {
+      const d = (e as CustomEvent<VaultSync>).detail;
+      // Each reader decides for itself: another one on the page may already show this block.
+      if (d.vault === address.toLowerCase() && !(shown.current && shown.current.blockNumber >= BigInt(d.block))) d.wait.push(reload());
+    };
+    window.addEventListener(VAULT_CHANGED_EVENT, onChanged);
+    return () => window.removeEventListener(VAULT_CHANGED_EVENT, onChanged);
+  }, [address, reload]);
   return { snap, status, error, loading, reload };
 }
 

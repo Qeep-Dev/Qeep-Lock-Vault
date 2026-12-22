@@ -49,6 +49,38 @@ async function injectWallet(page: Page, account: string) {
   );
 }
 
+/** Records, in the page, when the first balance and each toast change, to measure how far apart they appear. */
+async function watchSync(page: Page) {
+  await page.evaluate(() => {
+    const w = window as unknown as { __sync: { balance: number; toast: Record<string, number>; bell: number }; __syncObs?: MutationObserver };
+    w.__syncObs?.disconnect();
+    w.__sync = { balance: 0, toast: {}, bell: 0 };
+    const bal = () => document.querySelector('.asset__bal b')?.textContent ?? '';
+    const bell = () => document.querySelector('.bell__n')?.textContent ?? '';
+    const [b0, n0] = [bal(), bell()];
+    const seen = new Set([...document.querySelectorAll('[data-testid="event-toast"]')]);
+    w.__syncObs = new MutationObserver(() => {
+      if (!w.__sync.balance && bal() !== b0) w.__sync.balance = performance.now();
+      if (!w.__sync.bell && bell() !== n0) w.__sync.bell = performance.now();
+      for (const t of document.querySelectorAll<HTMLElement>('[data-testid="event-toast"]')) {
+        if (seen.has(t)) continue;
+        seen.add(t);
+        w.__sync.toast[t.dataset.kind!] ??= performance.now();
+      }
+    });
+    w.__syncObs.observe(document.body, { subtree: true, childList: true, characterData: true });
+  });
+}
+/** The toast and bell must follow or precede the new balance by at most 500 ms. */
+async function expectSynced(page: Page, kind: string) {
+  const read = () => page.evaluate(() => (window as unknown as { __sync: { balance: number; toast: Record<string, number>; bell: number } }).__sync);
+  await expect.poll(async () => { const s = await read(); return !!(s.balance && s.bell && s.toast[kind]); }, { timeout: 30_000 }).toBe(true);
+  const s = await read();
+  console.log(`sync ${kind}: toast ${Math.round(s.toast[kind] - s.balance)} ms, bell ${Math.round(s.bell - s.balance)} ms from the balance`);
+  expect(Math.abs(s.toast[kind] - s.balance)).toBeLessThan(500);
+  expect(Math.abs(s.bell - s.balance)).toBeLessThan(500);
+}
+
 let PASS = '';
 
 /** Creates and backs up a Q-Key with the generated passphrase; the caller has already opened step 1. */
@@ -75,6 +107,7 @@ test('create a vault, deposit, request, cancel, execute, spill, then restore on 
   const accounts = await rpc<string[]>('eth_accounts');
   const [, payer, backup, cancelOnly, dest, timekeeper] = accounts;
   await injectWallet(page, payer);
+  await page.route('**/api/v1/prices', (r) => r.fulfill({ json: { data: { ethUsd: 1500, observedAt: new Date().toISOString() } } }));
 
   // UF-04: setup
   await page.goto('/app');
@@ -88,6 +121,8 @@ test('create a vault, deposit, request, cancel, execute, spill, then restore on 
   await expect(async () => {
     await page.getByRole('button', { name: 'Create Q-Key' }).click({ timeout: 2000 });
     await expect(page.getByText(/Deriving 1,024|Building the Merkle tree|Root ready/)).toBeVisible({ timeout: 2000 });
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: 'test-results/live-derive.png' });
   }).toPass({ timeout: 120_000 });
   const { file, pass } = await backUpQKey(page);
   PASS = pass;
@@ -126,13 +161,53 @@ test('create a vault, deposit, request, cancel, execute, spill, then restore on 
   await page.getByRole('link', { name: 'Deposit', exact: true }).first().click();
   await page.waitForURL(/\/deposit$/);
   await page.locator('#depAmt').fill('1');
+  await watchSync(page);
   await page.getByRole('button', { name: 'Deposit ETH' }).click();
   await expect(page.locator('.asset__bal b').first()).toHaveText('1 ETH', { timeout: 30_000 });
   // The deposit alert is read from the chain (no indexer runs here) and appears together with the balance.
-  const depositToast = page.getByTestId('deposit-toast');
+  const depositToast = page.getByTestId('event-toast').filter({ hasText: 'Deposit received' });
   await expect(depositToast).toContainText('1 ETH from', { timeout: 3_000 });
+  await expectSynced(page, 'deposit');
   await expect(page.getByTestId('alerts-bell')).toHaveAccessibleName('Notifications, 1 unread');
   await depositToast.getByRole('button', { name: 'Dismiss' }).click();
+
+  // A deposit sent from elsewhere, with nothing clicked on this page.
+  await page.getByRole('link', { name: 'Overview', exact: true }).click();
+  await page.waitForURL(/\/overview$/);
+  await expect(page.locator('.asset__bal b').first()).toHaveText('1 ETH', { timeout: 30_000 });
+  await watchSync(page);
+  await rpc('eth_sendTransaction', [{ from: payer, to: vault, value: '0x' + (10n ** 17n).toString(16) }]);
+  await expectSynced(page, 'deposit');
+  await expect(page.locator('.asset__bal b').first()).toHaveText('1.1 ETH');
+
+  // USD total, the order Assets before Withdrawals, the hide-amounts switch, and the wallet menu.
+  const total = page.locator('.vsum').getByTestId('usd-total');
+  await expect(total).toContainText('$1,650.00');
+  const headings = await page.locator('h2.h-sec').allInnerTexts();
+  expect(headings.indexOf('Assets')).toBeLessThan(headings.indexOf('Withdrawals'));
+  for (const b of await page.getByTestId('event-toast').getByRole('button', { name: 'Dismiss' }).all()) await b.click().catch(() => undefined);
+  await page.screenshot({ path: 'test-results/live-overview.png', fullPage: true });
+  await page.getByTestId('wallet-chip').click();
+  const menu = page.getByTestId('wallet-menu');
+  await expect(menu).toContainText('$1,650.00', { timeout: 15_000 });
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await menu.getByRole('button', { name: /^Copy address/ }).click();
+  await expect(menu.getByText('Copied')).toBeVisible();
+  expect((await page.evaluate(() => navigator.clipboard.readText())).toLowerCase()).toBe(payer.toLowerCase());
+  await page.screenshot({ path: 'test-results/live-wallet-menu.png' });
+  await menu.getByRole('button', { name: 'Hide amounts' }).click();
+  await expect(menu.getByTestId('usd-total')).toContainText('******');
+  await expect(total).toContainText('******');
+  await expect(page.locator('.asset__bal').first()).not.toContainText(/\d/);
+  await expect(page.getByTestId('activity')).not.toContainText(/\d ETH/);
+  await page.screenshot({ path: 'test-results/live-hidden.png' });
+  await menu.getByRole('link', { name: 'View all assets' }).click();
+  await expect(menu).toBeHidden();
+  await total.getByRole('button', { name: 'Show amounts' }).click();
+  await expect(total).toContainText('$1,650.00');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: 'test-results/live-overview-mobile.png' });
+  await page.setViewportSize({ width: 1280, height: 900 });
 
   // UF-08 + UF-10: request 0.25 ETH, then cancel it with the Q-Key. Client navigation keeps the unlocked seed.
   const withdraw = async (amount: string) => {
@@ -147,10 +222,13 @@ test('create a vault, deposit, request, cancel, execute, spill, then restore on 
   await page.getByRole('link', { name: 'Withdrawals', exact: true }).click();
   await page.waitForURL(/\/withdrawals$/);
   await withdraw('0.25');
+  const toast = (kind: string) => page.locator(`[data-testid="event-toast"][data-kind="${kind}"]`).first();
+  await expect(toast('request')).toContainText(/Withdrawal requested #1.*0\.25 ETH to/, { timeout: 10_000 });
   await expect(page.getByTestId('req-1')).toContainText('Pending', { timeout: 30_000 });
   await page.getByTestId('req-1').getByRole('button', { name: 'Cancel with Q-Key' }).click();
   await page.locator('dialog[open]').getByRole('button', { name: 'Cancel with Q-Key' }).click();
   await expect(page.getByTestId('toast')).toContainText('Cancel W-01: confirmed', { timeout: 60_000 });
+  await expect(toast('cancel')).toContainText('0.25 ETH stays in the vault', { timeout: 10_000 });
   await expect(page.getByTestId('req-1')).toContainText('Cancelled', { timeout: 30_000 });
 
   // UF-13: request 0.1 ETH, let the 1-hour Drip pass on anvil, execute from the wallet.
@@ -181,6 +259,7 @@ test('create a vault, deposit, request, cancel, execute, spill, then restore on 
   await expect(page.getByTestId('req-2')).toContainText('Ready to execute', { timeout: 30_000 });
   await page.getByTestId('req-2').getByRole('button', { name: 'Execute withdrawal' }).click();
   await expect(page.getByTestId('req-2')).toContainText('Executed', { timeout: 60_000 });
+  await expect(toast('execute')).toContainText(/Withdrawal executed #2.*0\.1 ETH sent to/, { timeout: 10_000 });
   const destBal = BigInt(await rpc<string>('eth_getBalance', [dest, 'latest']));
   expect(destBal).toBeGreaterThan(10000n * 10n ** 18n); // anvil default 10,000 ETH + 0.1
 
@@ -192,12 +271,33 @@ test('create a vault, deposit, request, cancel, execute, spill, then restore on 
   await page.locator('dialog[open]').getByRole('button', { name: 'Authorize and spill' }).click();
   await expect(page.getByTestId('toast')).toContainText('Emergency Spill: confirmed', { timeout: 60_000 });
   const after = BigInt(await rpc<string>('eth_getBalance', [backup, 'latest']));
-  expect(after - before).toBe(9n * 10n ** 17n); // 1 − 0.1 executed
+  expect(after - before).toBe(10n ** 18n); // 1 + 0.1 − 0.1 executed
+  await expect(toast('spill')).toBeVisible({ timeout: 10_000 });
   expect(BigInt(await rpc<string>('eth_getBalance', [vault, 'latest']))).toBe(0n);
 
   // Three Q-Key leaves used (request, cancel, request) plus Spill.
   await page.getByRole('link', { name: 'Overview', exact: true }).click();
   await expect(page.getByText('1,020 of 1,024')).toBeVisible({ timeout: 30_000 });
+
+  // Recent activity: everything from this session, straight from the chain, in compact rows.
+  const feed = page.getByTestId('activity');
+  for (const b of await page.getByTestId('event-toast').getByRole('button', { name: 'Dismiss' }).all()) await b.click().catch(() => undefined);
+  await expect(feed.getByText('Emergency Spill', { exact: true })).toBeVisible({ timeout: 15_000 });
+  await feed.getByRole('button', { name: /^Show \d+ more$/ }).click();
+  const executed = feed.locator('.feed__row').filter({ hasText: 'Withdrawal executed #2' });
+  await expect(executed).toContainText('−0.1 ETH');
+  await expect(feed.locator('.feed__row').filter({ hasText: 'Deposit received' }).first()).toContainText('+0.1 ETH');
+  for (const vp of [{ name: 'desktop', width: 1280, height: 900 }, { name: 'mobile', width: 390, height: 844 }]) {
+    await page.setViewportSize(vp);
+    for (const h of await feed.locator('.feed__row').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height))) expect(h).toBeLessThan(vp.name === 'mobile' ? 112 : 80);
+    expect(await feed.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+    await feed.screenshot({ path: `test-results/live-activity-${vp.name}.png` });
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+
+  await total.getByRole('button', { name: 'Hide amounts' }).click();
+  await page.reload(); // the choice survives a reload
+  await expect(total).toContainText('******', { timeout: 30_000 });
 
   // UF-06: restore the Q-Key backup on a new device whose wallet is the cancel-only address.
   const ctx = await browser.newContext({ acceptDownloads: true });
@@ -276,7 +376,20 @@ test('create a vault, deposit, request, cancel, execute, spill, then restore on 
   // Seven days later the new root is active without any transaction (DR-21); the new Q-Key takes over.
   await rpc('evm_increaseTime', [7 * 86400 + 60]);
   await rpc('evm_mine');
+  // Slow RPC: the mascot loader fills the page body until the vault has been read.
+  let slow = true;
+  await p2.route(cfg().rpc + '/**', async (r) => {
+    if (slow) await new Promise((f) => setTimeout(f, 2500));
+    await r.continue();
+  });
   await p2.reload();
+  await expect(p2.getByTestId('loader').first()).toContainText('Opening your vault');
+  await p2.waitForTimeout(600);
+  await p2.screenshot({ path: 'test-results/live-loader-desktop.png' });
+  await p2.setViewportSize({ width: 390, height: 844 });
+  await p2.screenshot({ path: 'test-results/live-loader-mobile.png' });
+  await p2.setViewportSize({ width: 1280, height: 900 });
+  slow = false;
   await p2.getByRole('link', { name: 'Overview', exact: true }).click();
   await expect(p2.getByText('1,024 of 1,024')).toBeVisible({ timeout: 60_000 });
   await p2.locator('#unlockPass').fill(PASS);

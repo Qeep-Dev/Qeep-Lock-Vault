@@ -6,6 +6,7 @@ import { MAX_ASSETS } from '@qeep/sdk';
 import { fetchUnlistedTokens, type AssetBalance, type VaultSnapshot } from '@/vault/reads';
 import type { AuthorizeRequest } from './AuthorizeDialog';
 import { fmtAmount } from './kit';
+import { STARS, useHidden } from './Money';
 
 const REFRESH_MS = 60_000;
 const keyFor = (s: VaultSnapshot) => `qeep:spill-dismissed:${s.chainId}:${s.address.toLowerCase()}`;
@@ -23,6 +24,7 @@ export const addAssetRequest = (t: Address, m: { symbol: string; decimals: numbe
 
 /** "Add to Spill" suggestion for tokens the vault holds outside its registry (UF-20). */
 export function SpillSuggestions({ snap, qkActive, ask }: { snap: VaultSnapshot; qkActive: boolean; ask: (r: AuthorizeRequest) => void }) {
+  const amountsHidden = useHidden();
   const [tokens, setTokens] = useState<AssetBalance[]>([]);
   const [hidden, setHidden] = useState<string[]>([]);
   const listed = snap.config.assets.join().toLowerCase();
@@ -71,7 +73,7 @@ export function SpillSuggestions({ snap, qkActive, ask }: { snap: VaultSnapshot;
             <div className="role__who">
               <div>
                 <b>
-                  {fmtAmount(t.amount, t.decimals)} {t.symbol}
+                  {amountsHidden ? STARS : fmtAmount(t.amount, t.decimals)} {t.symbol}
                 </b>
                 <p className="addr">{t.asset}</p>
               </div>
