@@ -3,7 +3,7 @@
  * through the app's RPC (DR-04, UF-18: "read directly from the chain"). The indexer API supplies only the
  * sync status (XS-03), activity history, and the root lookup used by restore (UF-06).
  */
-import { decodeAbiParameters, erc20Abi, getAddress, zeroAddress, type Address, type Hex } from 'viem';
+import { decodeAbiParameters, erc20Abi, getAbiItem, getAddress, zeroAddress, type Address, type Hex } from 'viem';
 import { qVaultAbi, qVaultFactoryAbi, CHANGE_KIND_BY_ID } from '@qeep/abi';
 import { LEAVES } from '@qeep/sdk';
 import { LIVE_NETWORK } from './chain';
@@ -248,6 +248,42 @@ export async function fetchListedTokens(vault: Address): Promise<Record<string, 
   const cfg = await readClient().readContract({ address: getAddress(vault), abi: qVaultAbi, functionName: 'currentConfig' });
   const tokens = cfg.assets.filter((a) => a !== zeroAddress);
   return Object.fromEntries(await Promise.all(tokens.map(async (a) => [a.toLowerCase(), await tokenMeta(a)] as const)));
+}
+
+/** Current head, bypassing viem's short block number cache. */
+export const headBlock = () => readClient().getBlockNumber({ cacheTime: 0 });
+
+/**
+ * Deposits read straight from the chain, in the indexer's activity shape, so alerts do not wait for the index.
+ * Covers ETH and the given ERC-20 tokens only; everything else arrives through `fetchActivity`.
+ */
+export async function fetchChainDeposits(vaults: Address[], tokens: Address[], fromBlock: bigint, toBlock: bigint): Promise<{ vault: string; event: ApiActivity }[]> {
+  if (!vaults.length || fromBlock > toBlock) return [];
+  const c = readClient();
+  const [eth, erc20] = await Promise.all([
+    c.getLogs({ address: vaults, event: getAbiItem({ abi: qVaultAbi, name: 'EthReceived' }), fromBlock, toBlock, strict: true }),
+    tokens.length ? c.getLogs({ address: tokens, event: getAbiItem({ abi: erc20Abi, name: 'Transfer' }), args: { to: vaults }, fromBlock, toBlock, strict: true }) : [],
+  ]);
+  const found = [
+    ...eth.map((l) => ({ l, vault: l.address, event: 'EthReceived', args: { from: l.args.from, amount: l.args.amount.toString() } })),
+    ...erc20.map((l) => ({ l, vault: l.args.to, event: 'Transfer', args: { from: l.args.from, to: l.args.to, value: l.args.value.toString() } })),
+  ];
+  const times = new Map(
+    await Promise.all([...new Set(found.map((f) => f.l.blockNumber))].map(async (n) => [n, Number((await c.getBlock({ blockNumber: n })).timestamp) * 1000] as const)),
+  );
+  return found.map(({ l, vault, event, args }) => ({
+    vault: vault.toLowerCase(),
+    event: {
+      kind: 'deposit',
+      event,
+      contract: l.address.toLowerCase(),
+      blockNumber: Number(l.blockNumber),
+      blockTime: new Date(times.get(l.blockNumber)!).toISOString(),
+      txHash: l.transactionHash,
+      logIndex: l.logIndex,
+      args,
+    },
+  }));
 }
 
 /** Vaults whose current root is `root` (UF-06): the API first, then VaultCreated logs on the RPC. */

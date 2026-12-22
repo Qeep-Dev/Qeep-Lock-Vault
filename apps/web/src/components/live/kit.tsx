@@ -92,6 +92,9 @@ export function useChainNow(base: bigint | undefined): bigint {
   return now;
 }
 
+/** Fired after every vault read, so deposit alerts appear together with the new balance (Alerts.tsx). */
+export const VAULT_READ_EVENT = 'qeep:vault-read';
+
 export interface VaultData {
   snap: VaultSnapshot | null;
   status: ApiStatus | null;
@@ -113,6 +116,7 @@ export function useVault(address: Address | null, intervalMs = 12_000): VaultDat
       setSnap(s);
       setStatus(st);
       setError(null);
+      window.dispatchEvent(new Event(VAULT_READ_EVENT));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {

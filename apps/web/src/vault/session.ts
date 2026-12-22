@@ -6,7 +6,8 @@
 import { useSyncExternalStore } from 'react';
 import { bytesToHex } from 'viem';
 import { derivePubSeed, treeFromLeaves, type QKeyTree } from '@qeep/sdk';
-import { importBackup, WrongPassphraseError } from '@qeep/sdk/storage';
+import { WrongPassphraseError } from '@qeep/sdk/storage';
+import { openBackup } from './passphrase';
 import type { StoredQKey } from './qkey-store';
 
 export const IDLE_LOCK_MS = 15 * 60 * 1000;
@@ -73,7 +74,7 @@ export async function unlockQKey(k: StoredQKey, passphrase: string): Promise<voi
   if (n > 0) await sleep(Math.min(30_000, 1000 * 2 ** (n - 1)));
   let seed: Uint8Array;
   try {
-    seed = (await importBackup(k.sealed, passphrase)).seed;
+    seed = (await openBackup(k.sealed, passphrase)).seed;
   } catch (e) {
     if (!(e instanceof WrongPassphraseError)) throw e;
     failures.set(k.id, n + 1);

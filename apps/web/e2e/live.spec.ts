@@ -71,8 +71,9 @@ test('create a vault, deposit, request, cancel, execute, spill, then restore on 
   await expect(page.getByText('Root ready.')).toBeVisible({ timeout: 180_000 });
   await page.getByRole('button', { name: 'Continue to backup' }).click();
   // Generated passphrase (default): 7 words, saved by the user before the backup can be downloaded.
-  PASS = (await page.getByTestId('generated-passphrase').innerText()).trim();
-  expect(PASS.split('-')).toHaveLength(7);
+  const words = await page.getByTestId('generated-passphrase').locator('li').allInnerTexts();
+  PASS = words.map((w) => w.trim()).join(' ');
+  expect(words).toHaveLength(7);
   await expect(page.getByRole('button', { name: 'Download Q-Key backup' })).toBeDisabled();
   await page.getByText('I saved this passphrase in a safe place').click();
   const dl = page.waitForEvent('download');
@@ -101,7 +102,12 @@ test('create a vault, deposit, request, cancel, execute, spill, then restore on 
   await page.locator('#unlockPass').fill('wrong passphrase!!');
   await page.getByRole('button', { name: 'Unlock Q-Key' }).click();
   await expect(page.getByText('That passphrase did not unlock this Q-Key.')).toBeVisible({ timeout: 30_000 });
-  await page.locator('#unlockPass').fill(PASS);
+  // The eye button shows and hides the passphrase; hyphens work as well as spaces (first-release format).
+  await page.locator('#unlockPass').fill(PASS.replaceAll(' ', '-'));
+  await page.getByRole('button', { name: 'Show passphrase' }).click();
+  await expect(page.locator('#unlockPass')).toHaveAttribute('type', 'text');
+  await page.getByRole('button', { name: 'Hide passphrase' }).click();
+  await expect(page.locator('#unlockPass')).toHaveAttribute('type', 'password');
   await page.getByRole('button', { name: 'Unlock Q-Key' }).click();
   await expect(page.getByText('Q-Key unlocked in this tab.')).toBeVisible({ timeout: 60_000 });
 
@@ -111,6 +117,11 @@ test('create a vault, deposit, request, cancel, execute, spill, then restore on 
   await page.locator('#depAmt').fill('1');
   await page.getByRole('button', { name: 'Deposit ETH' }).click();
   await expect(page.locator('.asset__bal b').first()).toHaveText('1 ETH', { timeout: 30_000 });
+  // The deposit alert is read from the chain (no indexer runs here) and appears together with the balance.
+  const depositToast = page.getByTestId('deposit-toast');
+  await expect(depositToast).toContainText('1 ETH from', { timeout: 3_000 });
+  await expect(page.getByTestId('alerts-bell')).toHaveAccessibleName('Notifications, 1 unread');
+  await depositToast.getByRole('button', { name: 'Dismiss' }).click();
 
   // UF-08 + UF-10: request 0.25 ETH, then cancel it with the Q-Key. Client navigation keeps the unlocked seed.
   const withdraw = async (amount: string) => {
