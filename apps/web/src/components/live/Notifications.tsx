@@ -1,7 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import type { Address } from 'viem';
+import { zeroAddress, type Address } from 'viem';
+import type { AssetBalance } from '@/vault/reads';
+import { parseAmount } from './kit';
 import { LIVE_NETWORK } from '@/vault/chain';
 
 /*
@@ -19,10 +21,13 @@ interface Created {
 
 const keyFor = (vault: Address) => `qeep:sub:${LIVE_NETWORK?.chain.id}:${vault.toLowerCase()}`;
 
-export function Notifications({ vault }: { vault: Address }) {
+export function Notifications({ vault, assets }: { vault: Address; assets: AssetBalance[] }) {
   const [saved, setSaved] = useState<Created | null>(null);
   const [all, setAll] = useState(true);
   const [newDest, setNewDest] = useState(true);
+  const [big, setBig] = useState(false);
+  const [bigAsset, setBigAsset] = useState<Address>(zeroAddress);
+  const [bigAmount, setBigAmount] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [expired, setExpired] = useState(false);
@@ -51,14 +56,22 @@ export function Notifications({ vault }: { vault: Address }) {
   }, [vault]);
 
   async function create() {
-    if (!all && !newDest) return setErr('Choose at least one rule.');
+    if (!all && !newDest && !big) return setErr('Choose at least one rule.');
+    // "Every withdrawal request" already covers large ones, so the other rules matter only without it.
+    let amountAbove: Record<string, string> | null = null;
+    if (big) {
+      const t = assets.find((x) => x.asset === bigAsset) ?? assets[0];
+      const v = parseAmount(bigAmount, t.decimals);
+      if (!v || v <= 0n) return setErr('Enter an amount greater than zero.');
+      amountAbove = { [t.asset.toLowerCase()]: v.toString() };
+    }
     setBusy(true);
     setErr('');
     try {
       const res = await fetch('/api/v1/subscriptions', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ chainId: LIVE_NETWORK?.chain.id, vault: vault.toLowerCase(), channel: 'telegram', rules: { ...(all ? { all: true } : {}), ...(newDest ? { newDestination: true } : {}) } }),
+        body: JSON.stringify({ chainId: LIVE_NETWORK?.chain.id, vault: vault.toLowerCase(), channel: 'telegram', rules: { ...(all ? { all: true } : {}), ...(newDest ? { newDestination: true } : {}), ...(amountAbove ? { amountAbove } : {}) } }),
       });
       const body = await res.json().catch(() => null);
       if (!res.ok) {
@@ -110,7 +123,41 @@ export function Notifications({ vault }: { vault: Address }) {
               <input type="checkbox" checked={newDest} onChange={(e) => setNewDest(e.target.checked)} />
               <span className="choice__t">Requests to a destination this vault has not used before</span>
             </label>
+            <label className={'choice' + (big ? ' is-on' : '')}>
+              <input
+                type="checkbox"
+                checked={big}
+                onChange={(e) => {
+                  setBig(e.target.checked);
+                  if (e.target.checked) setAll(false);
+                }}
+              />
+              <span className="choice__t">Requests above an amount</span>
+            </label>
           </div>
+          {big && (
+            <div className="amtrule">
+              <div className="field">
+                <label className="field__label" htmlFor="ruleAsset">
+                  Asset
+                </label>
+                <select className="input" id="ruleAsset" value={bigAsset} onChange={(e) => setBigAsset(e.target.value as Address)}>
+                  {assets.map((a) => (
+                    <option key={a.asset} value={a.asset}>
+                      {a.symbol}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="field">
+                <label className="field__label" htmlFor="ruleAmount">
+                  Notify above
+                </label>
+                <input className="input" id="ruleAmount" inputMode="decimal" autoComplete="off" value={bigAmount} onChange={(e) => setBigAmount(e.target.value)} />
+              </div>
+            </div>
+          )}
+          {all && (newDest || big) && <p className="field__help">You get one message per request. “Every withdrawal request” already includes the others.</p>}
           <div className="formfoot">
             <button className="btn btn--navy btn--sm" type="button" onClick={create} disabled={busy}>
               {busy ? 'Connecting…' : 'Connect Telegram'}

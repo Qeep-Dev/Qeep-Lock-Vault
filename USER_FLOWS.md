@@ -157,7 +157,7 @@ Each flow names the actor, prerequisites, expected UI, chain state, failure hand
 ### UF-12 — Timekeeper extends the Drip
 - **Actor:** Timekeeper with their own wallet.
 - **Prerequisite:** request `pending` and never extended; the connected wallet is an active Timekeeper.
-- **UI:** "Extend delay by 8 hours" (with a duration choice ≤ 8 hours **(new)**, default 8 hours). After success: the "Extended" tag and the text "Your Timekeeper pushed the ready time later."
+- **UI:** "Extend by" 1, 2, 4, or 8 hours **(new)**, default 8 hours, then "Extend delay by 8 hours" (the button names the chosen duration). After success: the "Extended" tag and the text "Your Timekeeper pushed the ready time later."
 - **Chain state:** `flag` increases `executeAfter`.
 - **Failure:** already extended: "This request has already been extended once."; not a Timekeeper; the Drip has already ended.
 - **Reload:** the new `executeAfter` comes from the chain.
@@ -190,7 +190,7 @@ Each flow names the actor, prerequisites, expected UI, chain state, failure hand
 - **UI:** a warning in Overview and Security when ≤ 64 keys remain **(new)**: "N one-time keys left. Rotate your Q-Key root." The "Rotate Q-Key root" button generates a new seed and tree on the device, asks for a new Q-Key backup, then queues the root change. Note: "Until it applies, the current Q-Key keeps authorizing vault actions."
 - **Chain state:** after `effectiveAt`, the new root is active, the leaf bitmap is fresh, and the key epoch increments.
 - **Failure:** only reserved leaves remain: only Spill, cancel, and rotation can be used (DR-16).
-- **Reload:** the device keeps two Q-Keys (old and new) until the rotation applies; afterwards the old Q-Key is archived.
+- **Reload:** the device keeps two Q-Keys (old and new) until the rotation applies; afterwards the old Q-Key is archived. A new Q-Key that is backed up but not queued stays available as "Queue the rotation". Restoring the new backup on another device before the change applies shows the date from which it works.
 
 ### UF-17 — Emergency Spill
 - **Actor:** owner with the Q-Key.
@@ -216,7 +216,7 @@ Each flow names the actor, prerequisites, expected UI, chain state, failure hand
 
 ### UF-20 — Adding an asset to the Spill registry
 - **Actor:** owner.
-- **UI (new):** in Security, "Assets covered by Spill" shows the registry; "Add asset" accepts a token address, shows the symbol and decimals read from the chain, then requires Q-Key authorization (effective immediately). A deposit of a token outside the registry shows an "Add to Spill" suggestion in Overview.
+- **UI (new):** in Security, "Assets covered by Spill" shows the registry; "Add asset" accepts a token address, shows the symbol and decimals read from the chain, then requires Q-Key authorization (effective immediately). A deposit of a token outside the registry shows an "Add to Spill" suggestion in Overview with the token address, "Ignore", and a warning that anyone can send a token with any name.
 - **Chain state:** the registry grows; max 16.
 - **Failure:** the address is not a token contract; the registry is full.
 

@@ -16,7 +16,8 @@ import type { Address, Hex } from 'viem';
 import type { JournalState, JournalStore } from '@qeep/sdk';
 import type { QKeyBackupV1 } from '@qeep/sdk/storage';
 
-export type QKeyStatus = 'not-deployed' | 'deploying' | 'deployed' | 'archived';
+/** `rotating`: created for a root change that has not applied yet (UF-16). `archived`: replaced by a rotation. */
+export type QKeyStatus = 'not-deployed' | 'deploying' | 'deployed' | 'rotating' | 'archived';
 
 /** Vault settings chosen during setup, kept so an interrupted setup can resume (UF-04). */
 export interface SetupDraft {
@@ -94,11 +95,14 @@ export async function updateQKey(id: string, fn: (k: StoredQKey) => void): Promi
   return k;
 }
 
-/** The Q-Key on this device that controls `vault`, preferring an active one over an archived one. */
-export async function qkeyForVault(chainId: number, vault: Address): Promise<StoredQKey | null> {
+/**
+ * Every Q-Key on this device linked to `vault`: during a root rotation both the current and the new one. The caller
+ * picks the active one by comparing roots with the chain; before that is known, the deployed one comes first.
+ */
+export async function qkeysForVault(chainId: number, vault: Address): Promise<StoredQKey[]> {
   const v = vault.toLowerCase();
-  const all = (await listQKeys()).filter((k) => k.chainId === chainId && k.vaults.some((x) => x.toLowerCase() === v));
-  return all.find((k) => k.status !== 'archived') ?? all[0] ?? null;
+  const rank = (k: StoredQKey) => (k.status === 'deployed' ? 0 : k.status === 'rotating' ? 1 : 2);
+  return (await listQKeys()).filter((k) => k.chainId === chainId && k.vaults.some((x) => x.toLowerCase() === v)).sort((a, b) => rank(a) - rank(b) || b.createdAt.localeCompare(a.createdAt));
 }
 
 /** Journal persistence for LeafJournal. Every save is one IndexedDB transaction (write-ahead, DR-05). */

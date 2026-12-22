@@ -38,6 +38,7 @@ describe('migrations', () => {
     );
     expect(list.map((r) => r.table_name)).toEqual([
       '__qeep_migrations',
+      'api_rate_window',
       'indexed_block',
       'indexer_checkpoint',
       'indexer_status',

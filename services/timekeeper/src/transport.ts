@@ -65,7 +65,7 @@ export function formatAmount(p: Pick<NotificationPayload, 'asset' | 'amount'>): 
 }
 
 export interface MessageOptions {
-  /** IANA zone for displayed times, for example Asia/Jakarta. UTC is always shown too. */
+  /** IANA zone for displayed times, for example Europe/Berlin. UTC is always shown too. */
   timeZone?: string;
   /** Send time, for the "in 59 min" hint. */
   now?: Date;

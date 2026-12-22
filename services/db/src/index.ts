@@ -1,6 +1,7 @@
 export * from './client';
 export * from './crypto';
 export * from './hex';
+export * from './rate';
 export * from './read';
 export * from './rules';
 export * as tables from './schema';

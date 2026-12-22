@@ -8,13 +8,13 @@ import { WrongPassphraseError, type QKeyBackupV1 } from '@qeep/sdk/storage';
 import { LIVE_NETWORK } from '@/vault/chain';
 import { journalFor } from '@/vault/actions';
 import { getQKey, idbJournalStore, putQKey, qkeyId, type StoredQKey } from '@/vault/qkey-store';
-import { findVaultsByRoot } from '@/vault/reads';
+import { findRotatedRoot, findVaultsByRoot } from '@/vault/reads';
 import { adoptUnlocked } from '@/vault/session';
 import { readClient } from '@/vault/wagmi';
 import type { TreeWorkerOut } from '@/vault/tree.worker';
 import { treeFromLeaves } from '@qeep/sdk';
 import { APPROVED } from './copy';
-import { NetworkBanners, short } from './kit';
+import { NetworkBanners, short, when } from './kit';
 import { openBackup } from '@/vault/passphrase';
 import { PassphraseInput } from './PassphraseInput';
 import { vaultHref } from './LiveHome';
@@ -85,7 +85,16 @@ export function Restore() {
       setBusy('Deriving 1,024 one-time keys (0%)');
       const tree = await deriveInWorker(seed, (p) => setBusy(`Deriving 1,024 one-time keys (${p}%)`));
       setBusy('Looking up vaults that use this Q-Key…');
-      const vaults = await findVaultsByRoot(tree.root);
+      let vaults = await findVaultsByRoot(tree.root);
+      if (!vaults.length) {
+        const rotated = await findRotatedRoot(tree.root, tree.pubSeed);
+        vaults = rotated.filter((r) => r.effectiveAt === null).map((r) => r.vault);
+        const queued = rotated.find((r) => r.effectiveAt !== null);
+        if (!vaults.length && queued) {
+          setErr(`This is the new Q-Key of vault ${short(queued.vault)}. It becomes active on ${when(queued.effectiveAt!)}. Until then, use the current Q-Key; restore this file after that date.`);
+          return;
+        }
+      }
       if (!vaults.length) {
         setErr('No vault uses this Q-Key on this network.');
         return;

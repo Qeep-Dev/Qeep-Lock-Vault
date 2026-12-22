@@ -4,8 +4,9 @@ import { PageFrame } from '@/components/site/PageFrame';
 import { SITE_URL } from '@/config/env';
 
 /*
- * /how-it-works skeleton (DR-25, AC-46 skeleton part). Every sentence reuses approved copy from
- * qeep-v2x1.html; final content arrives in P3 after Product Owner and Legal review (DR-47).
+ * /how-it-works (DR-25, AC-46). The steps, the roles matrix, and "QEEP is not" reuse approved copy from
+ * qeep-v2x1.html. "Good to know" states limits enforced by the contracts and the app; that copy still needs
+ * Product Owner and Legal review.
  */
 const DESCRIPTION =
   'How a QEEP vault works: set up a Q-Key, deposit, request a withdrawal, wait out the Drip, cancel or execute, and Spill in an emergency.';
@@ -24,6 +25,14 @@ const STEPS: [string, string][] = [
   ['Drip', 'Every withdrawal waits out a Drip before anything can move. While it waits, you can cancel it and the funds never leave the vault.'],
   ['Cancel during the Drip, or wait, then execute', 'You change your mind, or something looks wrong: the request closes and nothing leaves the vault. Otherwise, after the Drip, anyone can send the execute transaction. The asset, amount, and destination stay fixed.'],
   ['Spill', 'One authorization moves every supported asset to the backup address you set in advance.'],
+];
+
+const FACTS: [string, string][] = [
+  ['1,024 one-time keys.', 'Each action signed with your Q-Key uses one, and the vault rejects a key it has already seen. When 64 are left, the app suggests a new Q-Key.'],
+  ['Changes wait 7 days.', 'A new backup address, a new Q-Key, and Timekeeper changes apply only after the maximum delay, and you can cancel them before then.'],
+  ['One extension per request.', 'A Timekeeper can add up to 8 hours, once. It cannot cancel, send, or redirect anything.'],
+  ['Your Q-Key backup is the only recovery.', 'Without the Q-Key and its backup, funds in the vault cannot be moved. Nobody can recover a lost Q-Key, including QEEP.'],
+  ['Spill covers listed assets.', 'A vault lists up to 16 assets for Spill, ETH included. If one transfer fails, the others still go through and the failed asset stays in the vault.'],
 ];
 
 const ACTIONS = ['Request', 'Cancel', 'Extend delay', 'Execute', 'Spill', 'Change settings'];
@@ -69,6 +78,13 @@ export default function HowItWorksPage() {
           </tbody>
         </table>
       </div>
+
+      <h2>Good to know.</h2>
+      <ul>
+        {FACTS.map(([t, d]) => (
+          <li key={t}><b>{t}</b> {d}</li>
+        ))}
+      </ul>
 
       <h2>QEEP is not</h2>
       <ul>

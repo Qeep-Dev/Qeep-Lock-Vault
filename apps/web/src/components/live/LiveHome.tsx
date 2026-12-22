@@ -43,7 +43,11 @@ export function LiveHome() {
     }
   }
 
-  const vaults = (keys ?? []).flatMap((k) => k.vaults.map((v) => ({ k, v })));
+  // During a rotation one vault has two Q-Keys on this device; show it once.
+  const vaults = [...new Set((keys ?? []).flatMap((k) => k.vaults.map((v) => v.toLowerCase())))].map((v) => {
+    const ks = keys!.filter((k) => k.vaults.some((x) => x.toLowerCase() === v));
+    return { v, note: ks.every((k) => k.status === 'archived') ? 'Old Q-Key (rotated)' : ks.some((k) => k.status === 'rotating') ? 'Q-Key stored on this device, new Q-Key prepared' : 'Q-Key stored on this device' };
+  });
   const drafts = (keys ?? []).filter((k) => k.status === 'not-deployed' || k.status === 'deploying');
 
   return (
@@ -65,12 +69,12 @@ export function LiveHome() {
         {keys && !vaults.length && !drafts.length && <p className="muted">No vaults on this device.</p>}
         {vaults.length > 0 && (
           <ul className="roles" aria-label="Vaults on this device">
-            {vaults.map(({ k, v }) => (
-              <li className="role" key={k.id + v}>
+            {vaults.map(({ v, note }) => (
+              <li className="role" key={v}>
                 <div className="role__who">
                   <div>
                     <b className="num">{short(v)}</b>
-                    <p>{k.status === 'archived' ? 'Old Q-Key (rotated)' : 'Q-Key stored on this device'}</p>
+                    <p>{note}</p>
                   </div>
                 </div>
                 <a className="btn btn--navy btn--sm" href={vaultHref(v)}>

@@ -5,7 +5,7 @@
  */
 import { decodeAbiParameters, erc20Abi, getAbiItem, getAddress, zeroAddress, type Address, type Hex } from 'viem';
 import { qVaultAbi, qVaultFactoryAbi, CHANGE_KIND_BY_ID } from '@qeep/abi';
-import { LEAVES } from '@qeep/sdk';
+import { ChangeKind, LEAVES, encodeChangeData } from '@qeep/sdk';
 import { LIVE_NETWORK } from './chain';
 import { readClient } from './wagmi';
 
@@ -250,6 +250,23 @@ export async function fetchListedTokens(vault: Address): Promise<Record<string, 
   return Object.fromEntries(await Promise.all(tokens.map(async (a) => [a.toLowerCase(), await tokenMeta(a)] as const)));
 }
 
+/** Tokens the vault received and still holds that are not in `listed` (UF-20). The index finds them; the chain confirms. */
+export async function fetchUnlistedTokens(vault: Address, listed: string[]): Promise<AssetBalance[]> {
+  const events = (await fetchActivity(vault, 100)) ?? [];
+  const known = new Set(listed.map((a) => a.toLowerCase()));
+  const tokens = [...new Set(events.filter((e) => e.event === 'Transfer').map((e) => e.contract.toLowerCase()))].filter((t) => !known.has(t)).slice(0, 10);
+  const found = await Promise.all(
+    tokens.map(async (t) => {
+      const asset = getAddress(t);
+      const amount = await readClient()
+        .readContract({ address: asset, abi: erc20Abi, functionName: 'balanceOf', args: [vault] })
+        .catch(() => 0n);
+      return amount > 0n ? { asset, ...(await tokenMeta(asset)), amount } : null;
+    }),
+  );
+  return found.filter((x) => x !== null);
+}
+
 /** Current head, bypassing viem's short block number cache. */
 export const headBlock = () => readClient().getBlockNumber({ cacheTime: 0 });
 
@@ -284,6 +301,36 @@ export async function fetchChainDeposits(vaults: Address[], tokens: Address[], f
       args,
     },
   }));
+}
+
+/**
+ * Vaults whose root was changed to this one, or will be (UF-16), read from the chain. `effectiveAt` is null once the
+ * root is active. Needed after a rotation: VaultCreated only knows the first root, and the index learns the new one
+ * with the vault's next transaction (DR-21).
+ *
+ * Reads every vault of the factory in small groups instead of searching ChangeQueued logs, because the public RPC
+ * refuses long log ranges over more than one address. The cost grows with the number of vaults; it is a fallback for
+ * the API, which answers first.
+ */
+export async function findRotatedRoot(root: Hex, pubSeed: Hex): Promise<{ vault: Address; effectiveAt: bigint | null }[]> {
+  const c = readClient();
+  const data = encodeChangeData(ChangeKind.ROOT, { root, pubSeed }).toLowerCase();
+  const created = await c.getLogs({ address: net().factory, event: getAbiItem({ abi: qVaultFactoryAbi, name: 'VaultCreated' }), fromBlock: net().fromBlock, toBlock: 'latest', strict: true });
+  const all = [...new Set(created.map((l) => getAddress(l.args.vault)))].reverse();
+  const out: { vault: Address; effectiveAt: bigint | null }[] = [];
+  for (let i = 0; i < all.length; i += 10) {
+    await Promise.all(
+      all.slice(i, i + 10).map(async (vault) => {
+        const [cfg, pending] = await Promise.all([
+          c.readContract({ address: vault, abi: qVaultAbi, functionName: 'currentConfig' }),
+          c.readContract({ address: vault, abi: qVaultAbi, functionName: 'pendingChange', args: [ChangeKind.ROOT] }),
+        ]);
+        if (cfg.root.toLowerCase() === root.toLowerCase()) out.push({ vault, effectiveAt: null });
+        else if (pending[0] > 0n && pending[1].toLowerCase() === data) out.push({ vault, effectiveAt: pending[0] });
+      }),
+    );
+  }
+  return out;
 }
 
 /** Vaults whose current root is `root` (UF-06): the API first, then VaultCreated logs on the RPC. */
