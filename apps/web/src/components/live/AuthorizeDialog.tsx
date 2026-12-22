@@ -9,6 +9,7 @@ import { LIVE_NETWORK } from '@/vault/chain';
 import type { StoredQKey } from '@/vault/qkey-store';
 import { unlockQKey, UnlockError, useUnlocked } from '@/vault/session';
 import { TxProgress, useCanWrite } from './kit';
+import { PassphraseInput } from './PassphraseInput';
 
 export interface AuthorizeRequest {
   intent: QIntent;
@@ -47,7 +48,7 @@ export function UnlockPanel({ qk, onUnlocked }: { qk: StoredQKey; onUnlocked?: (
       </label>
       <p style={{ margin: '0 0 8px' }}>Enter the passphrase of this Q-Key. It stays unlocked in this tab for 15 minutes of inactivity.</p>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <input className="input" id="unlockPass" type="password" autoComplete="current-password" value={pass} onChange={(e) => setPass(e.target.value)} style={{ flex: '1 1 200px' }} />
+        <PassphraseInput id="unlockPass" autoComplete="current-password" value={pass} onChange={(e) => setPass(e.target.value)} />
         <button className="btn btn--navy btn--sm" type="submit" disabled={busy || !pass}>
           {busy ? 'Unlocking…' : 'Unlock Q-Key'}
         </button>

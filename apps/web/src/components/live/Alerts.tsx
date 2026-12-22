@@ -7,15 +7,21 @@ import type { Address } from 'viem';
 import { baseline, isNewer, toNotice, type Listed, type Notice, type NoticeKind, type Pos } from '@/vault/alerts';
 import { LIVE_NETWORK, explorerTx } from '@/vault/chain';
 import { listQKeys } from '@/vault/qkey-store';
-import { fetchActivity, fetchListedTokens, type ApiActivity } from '@/vault/reads';
-import { short } from './kit';
+import { fetchActivity, fetchChainDeposits, fetchListedTokens, headBlock, type ApiActivity } from '@/vault/reads';
+import { VAULT_READ_EVENT, short } from './kit';
 
 /*
  * In-app alerts: a bell with recent vault events and a toast when a deposit arrives. The provider sits in the /app
  * layout, so polling and visible toasts survive navigation between pages. It watches the vaults on this device and
- * the vault being viewed, through the indexer API. "Read" positions stay in this browser's localStorage.
+ * the vault being viewed. Deposits are read straight from the chain (every 5 seconds and right after each vault read),
+ * so the toast appears with the new balance; the rest of the history comes from the indexer API. "Read" positions stay in this browser's localStorage.
  */
-const POLL_MS = 15_000;
+const CHAIN_POLL_MS = 5_000;
+const INDEX_POLL_MS = 15_000;
+const LISTED_TTL_MS = 60_000;
+/** Blocks re-read on every chain poll, and the most read at once (about 6 minutes on 46630). */
+const OVERLAP = 20n;
+const MAX_RANGE = 2_000n;
 const TOAST_MS = 8_000;
 const MAX_VAULTS = 6;
 const MAX_TOASTS = 3;
@@ -31,6 +37,7 @@ interface AlertsState {
 }
 
 const Ctx = createContext<AlertsState | null>(null);
+const eventId = (e: ApiActivity) => `${e.txHash}:${e.logIndex}`;
 const seenKey = (vault: string) => `qeep:seen:${LIVE_NETWORK?.chain.id}:${vault}`;
 
 function loadSeen(vault: string): Pos | null {
@@ -60,67 +67,139 @@ export function AlertsProvider({ children }: { children: React.ReactNode }) {
   const [watching, setWatching] = useState(0);
   const [toasts, setToasts] = useState<Notice[]>([]);
   const startedAt = useRef(0);
-  const toasted = useRef(new Map<string, Pos>());
+  // Per vault: where "new" starts, what already raised a toast, and the two event sources.
+  const start = useRef(new Map<string, Pos>());
+  const toasted = useRef(new Set<string>());
+  const indexed = useRef(new Map<string, ApiActivity[]>());
+  const onchain = useRef(new Map<string, ApiActivity[]>());
+  const listedCache = useRef(new Map<string, { at: number; tokens: Listed }>());
+  const chainFrom = useRef<bigint | null>(null);
+  const chainNext = useRef<bigint | null>(null);
 
   useEffect(() => {
     if (!LIVE_NETWORK) return;
     if (!startedAt.current) startedAt.current = Date.now();
     const chainId = LIVE_NETWORK.chain.id;
     let live = true;
-    let running = false;
+    const paused = () => document.visibilityState === 'hidden' || !navigator.onLine;
 
-    async function poll() {
-      if (running || document.visibilityState === 'hidden' || !navigator.onLine) return;
-      running = true;
-      try {
-        const local = (await listQKeys().catch(() => [])).filter((k) => k.chainId === chainId).flatMap((k) => k.vaults.map((v) => v.toLowerCase()));
-        const vaults = [...new Set([...(viewed ? [viewed] : []), ...local])].slice(0, MAX_VAULTS);
-        const results = await Promise.all(
-          vaults.map(async (v) => {
-            const events = await fetchActivity(v as Address, 30);
-            if (!events) return null;
-            const listed: Listed = events.some((e) => e.event === 'Transfer' || e.event === 'WithdrawRequested') ? await fetchListedTokens(v as Address).catch(() => ({})) : {};
-            return { v, events, listed };
-          }),
-        );
-        if (!live) return;
-        setWatching(vaults.length);
-        const ok = results.filter((r) => r !== null);
-        setAvailable(vaults.length === 0 || ok.length > 0);
-        for (const r of ok) ingest(r.v, r.events, r.listed);
-      } finally {
-        running = false;
+    async function watched() {
+      const local = (await listQKeys().catch(() => [])).filter((k) => k.chainId === chainId).flatMap((k) => k.vaults.map((v) => v.toLowerCase()));
+      return [...new Set([...(viewed ? [viewed] : []), ...local])].slice(0, MAX_VAULTS);
+    }
+
+    async function listedTokens(v: string): Promise<Listed> {
+      const hit = listedCache.current.get(v);
+      if (hit && Date.now() - hit.at < LISTED_TTL_MS) return hit.tokens;
+      const tokens = await fetchListedTokens(v as Address).catch(() => hit?.tokens ?? {});
+      listedCache.current.set(v, { at: Date.now(), tokens });
+      return tokens;
+    }
+
+    /** Runs `fn` one at a time; a call during a run schedules exactly one more. */
+    function single(fn: () => Promise<void>) {
+      let running = false;
+      let again = false;
+      return async () => {
+        if (running) {
+          again = true;
+          return;
+        }
+        running = true;
+        try {
+          do {
+            again = false;
+            if (live && !paused()) await fn();
+          } while (again && live);
+        } catch {
+          /* RPC or API unavailable: the next tick retries */
+        } finally {
+          running = false;
+        }
+      };
+    }
+
+    // Full history (withdrawals, changes, unlisted tokens) from the indexer.
+    const pollIndex = single(async () => {
+      const vaults = await watched();
+      const results = await Promise.all(vaults.map(async (v) => ({ v, events: await fetchActivity(v as Address, 30), listed: await listedTokens(v) })));
+      if (!live) return;
+      setWatching(vaults.length);
+      setAvailable(vaults.length === 0 || results.some((r) => r.events));
+      for (const r of results) {
+        if (!r.events) continue;
+        indexed.current.set(r.v, r.events);
+        settle(r.v, baseline(r.events, startedAt.current));
+        publish(r.v, r.listed);
       }
+    });
+
+    // Deposits straight from the chain, so the toast does not wait for the indexer.
+    const pollChain = single(async () => {
+      const head = await headBlock();
+      if (chainFrom.current === null) {
+        chainFrom.current = chainNext.current = head + 1n;
+        return;
+      }
+      const vaults = await watched();
+      const listed = new Map(await Promise.all(vaults.map(async (v) => [v, await listedTokens(v)] as const)));
+      const tokens = [...new Set([...listed.values()].flatMap((l) => Object.keys(l)))] as Address[];
+      // Re-read a few blocks: a load-balanced RPC may answer from a node that is slightly behind.
+      let from = chainNext.current! - OVERLAP;
+      if (from < chainFrom.current) from = chainFrom.current;
+      if (head - from > MAX_RANGE) from = head - MAX_RANGE;
+      const found = await fetchChainDeposits(vaults as Address[], tokens, from, head);
+      if (!live) return;
+      if (head >= chainNext.current!) chainNext.current = head + 1n;
+      for (const v of new Set(found.map((f) => f.vault))) {
+        const have = onchain.current.get(v) ?? [];
+        const add = found.filter((f) => f.vault === v && !have.some((e) => eventId(e) === eventId(f.event))).map((f) => f.event);
+        if (!add.length) continue;
+        onchain.current.set(v, [...add, ...have].slice(0, 30));
+        if (!start.current.has(v) && !indexed.current.has(v)) settle(v, { block: Number(chainFrom.current) - 1, logIndex: Number.MAX_SAFE_INTEGER });
+        publish(v, listed.get(v) ?? {});
+      }
+    });
+
+    /** Fixes where "new" starts for a vault, once. Without a stored position, earlier history counts as read. */
+    function settle(v: string, p: Pos) {
+      if (start.current.has(v)) return;
+      start.current.set(v, p);
+      const stored = loadSeen(v);
+      if (!stored) saveSeen(v, p);
+      setSeen((m) => (m[v] ? m : { ...m, [v]: stored ?? p }));
     }
 
-    function ingest(v: string, events: ApiActivity[], listed: Listed) {
-      const notices = events.map((e) => toNotice(v, e, listed)).filter((n) => n !== null);
-      const start = baseline(events, startedAt.current);
-      const from = toasted.current.get(v) ?? start;
-      const fresh = notices.filter((n) => n.toast && isNewer(n, from));
-      const newest = events.reduce<Pos>((p, e) => (isNewer({ block: e.blockNumber, logIndex: e.logIndex }, p) ? { block: e.blockNumber, logIndex: e.logIndex } : p), from);
-      toasted.current.set(v, newest);
-      setByVault((m) => ({ ...m, [v]: notices }));
-      setSeen((m) => {
-        if (m[v]) return m;
-        const stored = loadSeen(v);
-        // First visit from this browser: history counts as read.
-        if (!stored) saveSeen(v, start);
-        return { ...m, [v]: stored ?? start };
-      });
-      if (fresh.length) setToasts((t) => [...fresh.filter((n) => !t.some((x) => x.id === n.id)), ...t].slice(0, MAX_TOASTS));
+    function publish(v: string, listed: Listed) {
+      const api = indexed.current.get(v) ?? [];
+      const ids = new Set(api.map(eventId));
+      const events = [...api, ...(onchain.current.get(v) ?? []).filter((e) => !ids.has(eventId(e)))];
+      const list = events.map((e) => toNotice(v, e, listed)).filter((n) => n !== null);
+      const from = start.current.get(v);
+      const fresh = from ? list.filter((n) => n.toast && isNewer(n, from) && !toasted.current.has(n.id)) : [];
+      fresh.forEach((n) => toasted.current.add(n.id));
+      setByVault((m) => ({ ...m, [v]: list }));
+      if (fresh.length) setToasts((t) => [...fresh, ...t].slice(0, MAX_TOASTS));
     }
 
-    void poll();
-    const t = setInterval(() => void poll(), POLL_MS);
-    const wake = () => void poll();
-    document.addEventListener('visibilitychange', wake);
-    window.addEventListener('online', wake);
+    const both = () => {
+      void pollChain();
+      void pollIndex();
+    };
+    both();
+    const t1 = setInterval(() => void pollChain(), CHAIN_POLL_MS);
+    const t2 = setInterval(() => void pollIndex(), INDEX_POLL_MS);
+    const onRead = () => void pollChain();
+    window.addEventListener(VAULT_READ_EVENT, onRead);
+    document.addEventListener('visibilitychange', both);
+    window.addEventListener('online', both);
     return () => {
       live = false;
-      clearInterval(t);
-      document.removeEventListener('visibilitychange', wake);
-      window.removeEventListener('online', wake);
+      clearInterval(t1);
+      clearInterval(t2);
+      window.removeEventListener(VAULT_READ_EVENT, onRead);
+      document.removeEventListener('visibilitychange', both);
+      window.removeEventListener('online', both);
     };
   }, [viewed]);
 

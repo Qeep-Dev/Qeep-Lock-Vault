@@ -6,16 +6,17 @@ import { useConfig } from 'wagmi';
 import { decodeEventLog, type Address, type Hex } from 'viem';
 import { qVaultFactoryAbi } from '@qeep/abi';
 import { LeafJournal, MAX_TIMEKEEPERS, treeFromLeaves } from '@qeep/sdk';
-import { exportBackup, generateSeed, importBackup, type QKeyBackupV1 } from '@qeep/sdk/storage';
+import { exportBackup, generateSeed, type QKeyBackupV1 } from '@qeep/sdk/storage';
 import { LIVE_NETWORK } from '@/vault/chain';
 import { createVaultCall, sendContract, type TxStageEvent } from '@/vault/actions';
 import { getQKey, putQKey, qkeyId, updateQKey, type StoredQKey } from '@/vault/qkey-store';
 import { adoptUnlocked } from '@/vault/session';
-import { GENERATED_WORDS, generatePassphrase } from '@/vault/passphrase';
+import { GENERATED_WORDS, generatePassphrase, openBackup } from '@/vault/passphrase';
 import { readClient } from '@/vault/wagmi';
 import type { TreeWorkerOut } from '@/vault/tree.worker';
 import { APPROVED } from './copy';
 import { DRIPS, NetworkBanners, TxProgress, checkAddress, dripLabel, short, useCanWrite } from './kit';
+import { PassphraseInput } from './PassphraseInput';
 import { vaultHref } from './LiveHome';
 
 const STEPS = ['Q-Key', 'Back up', 'Default Drip', 'Addresses', 'Timekeepers', 'Review'] as const;
@@ -179,7 +180,7 @@ export function Setup() {
     setConfirmErr('');
     setBusy('Checking the Q-Key backup…');
     try {
-      const s = await importBackup(await f.text(), confirmPass);
+      const s = await openBackup(await f.text(), confirmPass);
       const same = s.seed.length === 32 && s.seed.every((b, i) => b === seedRef.current![i]);
       s.seed.fill(0);
       if (!same) return setConfirmErr('This file belongs to a different Q-Key. Choose the file you just downloaded.');
@@ -347,13 +348,18 @@ export function Setup() {
               {!ownPass ? (
                 <>
                   <div className="field">
-                    <label className="field__label" htmlFor="genPass">
+                    <p className="field__label" id="genPassL">
                       Your passphrase
-                    </label>
+                    </p>
                     <div className="genpass">
-                      <output id="genPass" className="genpass__value" data-testid="generated-passphrase">
-                        {generated}
-                      </output>
+                      <ol id="genPass" className="genwords" aria-labelledby="genPassL" data-testid="generated-passphrase">
+                        {generated
+                          .split(' ')
+                          .filter(Boolean)
+                          .map((w, i) => (
+                            <li key={i}>{w}</li>
+                          ))}
+                      </ol>
                       <div className="genpass__acts">
                         <button
                           className="btn btn--line btn--sm"
@@ -384,7 +390,7 @@ export function Setup() {
                       </div>
                     </div>
                     <p className="field__help">
-                      Created on this device, {GENERATED_WORDS} random words. It unlocks your Q-Key backup file and the Q-Key on this device. Save it in a password manager. It is not a wallet seed phrase.
+                      Created on this device, {GENERATED_WORDS} random words, in this order, separated by spaces. It unlocks your Q-Key backup file and the Q-Key on this device. Save it in a password manager. It is not a wallet seed phrase.
                     </p>
                   </div>
                   <label className={'choice' + (savedIt ? ' is-on' : '')} style={{ marginBottom: 12 }}>
@@ -403,14 +409,14 @@ export function Setup() {
                     <label className="field__label" htmlFor="pp1">
                       Passphrase
                     </label>
-                    <input className="input" id="pp1" type="password" autoComplete="new-password" value={pass} onChange={(e) => setPass(e.target.value)} />
+                    <PassphraseInput id="pp1" autoComplete="new-password" value={pass} onChange={(e) => setPass(e.target.value)} />
                     <p className="field__help">At least {MIN_PASSPHRASE} characters. It encrypts the backup file and the Q-Key on this device.</p>
                   </div>
                   <div className="field">
                     <label className="field__label" htmlFor="pp2">
                       Repeat passphrase
                     </label>
-                    <input className="input" id="pp2" type="password" autoComplete="new-password" value={pass2} onChange={(e) => setPass2(e.target.value)} />
+                    <PassphraseInput id="pp2" autoComplete="new-password" value={pass2} onChange={(e) => setPass2(e.target.value)} />
                   </div>
                   <p className="small">
                     <button className="linkbtn" type="button" onClick={() => (setOwnPass(false), setPassErr(''))}>
@@ -445,7 +451,7 @@ export function Setup() {
                 <label className="field__label" htmlFor="pp3">
                   Passphrase
                 </label>
-                <input className="input" id="pp3" type="password" autoComplete="current-password" value={confirmPass} onChange={(e) => setConfirmPass(e.target.value)} />
+                <PassphraseInput id="pp3" autoComplete="current-password" value={confirmPass} onChange={(e) => setConfirmPass(e.target.value)} />
               </div>
               {confirmErr && (
                 <p className="field__error" role="alert">

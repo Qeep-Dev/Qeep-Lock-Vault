@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import Link from 'next/link';
 import type { Address, Hex } from 'viem';
 import { LeafJournal, StaleKeyError, syncAfterRestore, viemVaultReader, type JournalState } from '@qeep/sdk';
-import { importBackup, WrongPassphraseError, type QKeyBackupV1 } from '@qeep/sdk/storage';
+import { WrongPassphraseError, type QKeyBackupV1 } from '@qeep/sdk/storage';
 import { LIVE_NETWORK } from '@/vault/chain';
 import { journalFor } from '@/vault/actions';
 import { getQKey, idbJournalStore, putQKey, qkeyId, type StoredQKey } from '@/vault/qkey-store';
@@ -15,6 +15,8 @@ import type { TreeWorkerOut } from '@/vault/tree.worker';
 import { treeFromLeaves } from '@qeep/sdk';
 import { APPROVED } from './copy';
 import { NetworkBanners, short } from './kit';
+import { openBackup } from '@/vault/passphrase';
+import { PassphraseInput } from './PassphraseInput';
 import { vaultHref } from './LiveHome';
 
 /** Derives the public tree from a seed in the worker. */
@@ -78,7 +80,7 @@ export function Restore() {
       } catch {
         throw new Error('This file is not a Q-Key backup.');
       }
-      const secret = await importBackup(file, pass);
+      const secret = await openBackup(file, pass);
       seed = secret.seed;
       setBusy('Deriving 1,024 one-time keys (0%)');
       const tree = await deriveInWorker(seed, (p) => setBusy(`Deriving 1,024 one-time keys (${p}%)`));
@@ -151,7 +153,7 @@ export function Restore() {
           <label className="field__label" htmlFor="rp">
             Passphrase
           </label>
-          <input className="input" id="rp" type="password" autoComplete="current-password" value={pass} onChange={(e) => setPass(e.target.value)} />
+          <PassphraseInput id="rp" autoComplete="current-password" value={pass} onChange={(e) => setPass(e.target.value)} />
         </div>
         {err && (
           <p className="field__error" role="alert">

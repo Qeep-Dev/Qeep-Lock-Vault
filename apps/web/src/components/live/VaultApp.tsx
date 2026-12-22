@@ -13,6 +13,7 @@ import { lockQKey, useUnlocked } from '@/vault/session';
 import { AuthorizeDialog, UnlockPanel, type AuthorizeRequest } from './AuthorizeDialog';
 import { NetworkBanners, RpcError, TxProgress, checkAddress, countdown, dripLabel, duration, fmtAmount, parseAmount, short, useCanWrite, useChainNow, useVault, when } from './kit';
 import { RequestCard, WalletAction, assetOf, reqLabel } from './RequestCard';
+import { TokenLogo } from './TokenLogo';
 import { Notifications } from './Notifications';
 import { backupFileName } from './Setup';
 
@@ -355,9 +356,7 @@ function Assets({ snap }: { snap: VaultSnapshot }) {
         const p = open(b.asset);
         return (
           <div className="asset" key={b.asset}>
-            <span className={'asset__mark' + (b.asset === zeroAddress ? '' : ' asset__mark--erc')} aria-hidden="true">
-              {b.symbol.slice(0, 4)}
-            </span>
+            <TokenLogo asset={b.asset} symbol={b.symbol} />
             <div className="asset__name">
               <b>{b.symbol}</b>
               <span>{b.asset === zeroAddress ? 'Native' : <span className="num">{short(b.asset)}</span>}</span>
@@ -467,7 +466,7 @@ function Deposit({ snap, onChanged }: { snap: VaultSnapshot; onChanged: () => vo
   const [err, setErr] = useState('');
   const [ev, setEv] = useState<TxStageEvent | null>(null);
   useEffect(() => {
-    import('qrcode').then((q) => q.toString(snap.address, { type: 'svg', margin: 1, width: 180 }).then(setQr));
+    import('qrcode').then((q) => q.toString(snap.address, { type: 'svg', margin: 1 }).then(setQr));
   }, [snap.address]);
   async function copy() {
     try {
@@ -502,21 +501,17 @@ function Deposit({ snap, onChanged }: { snap: VaultSnapshot; onChanged: () => vo
         <p className="note">
           <b>Send only on {LIVE_NETWORK?.name}.</b> This is a testnet: use test funds only.
         </p>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'center', marginTop: 12 }}>
-          {qr && <span aria-label="QR code of the vault address" role="img" style={{ width: 180, height: 180, background: '#fff', borderRadius: 12 }} dangerouslySetInnerHTML={{ __html: qr }} />}
-          <div style={{ minWidth: 0, flex: '1 1 260px' }}>
-            <p className="addr" id="vaultAddr" style={{ overflowWrap: 'anywhere' }}>
-              {snap.address}
-            </p>
-            <button className="btn btn--line btn--sm" type="button" onClick={copy} style={{ marginTop: 10 }}>
-              Copy address
-            </button>
-            {copied && (
-              <span role="status" className="small" style={{ marginLeft: 10 }}>
-                {copied}
-              </span>
-            )}
-          </div>
+        <div className="depqr">
+          <span className="depqr__code" aria-label="QR code of the vault address" role="img" dangerouslySetInnerHTML={{ __html: qr }} />
+          <p className="addr" id="vaultAddr">
+            {snap.address}
+          </p>
+          <button className="btn btn--line btn--sm" type="button" onClick={copy}>
+            Copy address
+          </button>
+          <span role="status" className="small depqr__ok">
+            {copied}
+          </span>
         </div>
       </section>
       <form className="card" style={{ marginTop: 16 }} onSubmit={send} noValidate aria-labelledby="deT">
