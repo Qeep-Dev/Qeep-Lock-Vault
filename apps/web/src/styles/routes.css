@@ -138,9 +138,12 @@ dialog.wpick{width:min(420px,calc(100vw - 28px))}
 .bell__list li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;margin:0;padding:12px 16px;border-top:1px solid var(--line)}
 .bell__list li.is-new{background:rgba(244,181,68,.14)}
 .bell__i{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:rgba(16,29,50,.07);color:var(--navy)}
-.bell__i .ic{width:17px;height:17px}
-.bell__i--deposit{background:var(--amber)}
-.bell__i--spill{background:var(--red);color:#fff}
+.bell__i .ic{width:17px;height:17px;stroke-width:2.2}
+/* Event icons: dark on all three colors (at least 6:1), because white is not readable on the yellow. */
+.tone--wait,.tone--ok,.tone--bad{color:var(--navy)}
+.tone--wait{background:var(--amber)}
+.tone--ok{background:#67C08B}
+.tone--bad{background:#EE8375}
 .bell__x a{color:var(--navy)}
 .bell__x>a{font-weight:600;text-decoration:none}
 .bell__x>a:hover{text-decoration:underline}
@@ -256,4 +259,49 @@ dialog.wpick{width:min(420px,calc(100vw - 28px))}
 @media (max-width:860px){
   .vsum .usd{grid-row:auto;grid-column:1/-1;max-width:none;text-align:left}
   .vsum .usd__k{justify-content:flex-start;margin-right:0}
+}
+
+/* Vault name in the page title */
+.vtitle{display:flex;align-items:center;gap:6px}
+.vtitle h1{min-width:0;overflow-wrap:anywhere}
+.vtitle__edit{flex:none;display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:10px;background:none;color:var(--ink-2)}
+.vtitle__edit:hover{background:rgba(16,29,50,.06);color:var(--navy)}
+.vtitle__edit .ic{width:20px;height:20px}
+.vtitle__row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.vtitle__row .input{flex:1 1 220px;max-width:380px}
+.vaultchip b,.vaultchip span,.sidelink>span:last-child{overflow:hidden;text-overflow:ellipsis}
+
+/* Live home: the two option cards are equal, with their buttons on one line */
+.live-app .page__grid>section.card{display:flex;flex-direction:column;align-items:flex-start}
+.view .page__grid>section.card+section.card{margin-top:0}
+.live-app .page__grid>.card .card__sub{margin-bottom:16px}
+.live-app .page__grid>.card .btn{margin-top:auto}
+
+/* Launch screen of the installed app (components/live/Splash.tsx) */
+.launch{display:none}
+html[data-splash] .launch{position:fixed;inset:0;z-index:200;display:grid;place-items:center;overflow:hidden;color:var(--on-navy);animation:launch-failsafe .01s 6s forwards}
+.launch__door{position:absolute;inset:0 50% 0 0;background:var(--navy);transition:transform .7s cubic-bezier(.76,0,.24,1)}
+.launch__door--r{inset:0 0 0 calc(50% - 1px)}
+.launch__in{position:relative;display:grid;justify-items:center;text-align:center;transition:opacity .28s,transform .5s var(--ease)}
+.launch__art{display:grid;place-items:center;width:min(52vw,30vh,220px);aspect-ratio:1;animation:launch-pop .7s var(--ease) both}
+.launch__art>*{grid-area:1/1}
+.launch__ring{width:100%;height:100%;transform:rotate(-90deg)}
+.launch__ring circle{fill:none;stroke:var(--navy-3);stroke-width:4}
+.launch__ring .launch__arc{stroke:var(--amber);stroke-width:5;stroke-linecap:round;stroke-dasharray:100 100;animation:launch-fill 1.3s cubic-bezier(.5,0,.2,1) both}
+.launch__disc{width:84%;aspect-ratio:1;border-radius:50%;background:var(--ivory)}
+.launch__q{width:46%;height:auto;margin-top:-4%;animation:launch-hop .8s var(--ease) .35s both}
+.launch__name{margin-top:26px;font:700 2rem/1 var(--display);letter-spacing:-.02em;animation:launch-up .5s var(--ease) .25s both}
+.launch__sub{margin-top:10px;color:var(--on-navy-2);animation:launch-up .5s var(--ease) .35s both}
+html[data-splash="leaving"] .launch{pointer-events:none}
+html[data-splash="leaving"] .launch__door{transform:translateX(-101%)}
+html[data-splash="leaving"] .launch__door--r{transform:translateX(101%)}
+html[data-splash="leaving"] .launch__in{opacity:0;transform:scale(1.12)}
+@keyframes launch-failsafe{to{visibility:hidden}}
+@keyframes launch-pop{from{opacity:0;transform:scale(.86)}}
+@keyframes launch-fill{from{stroke-dashoffset:100}}
+@keyframes launch-hop{0%,100%{transform:none}45%{transform:translateY(-12%)}}
+@keyframes launch-up{from{opacity:0;transform:translateY(10px)}}
+@media (prefers-reduced-motion:reduce){
+  .launch *{animation:none!important}
+  html[data-splash="leaving"] .launch__door{transform:none;opacity:0;transition:opacity .2s}
 }

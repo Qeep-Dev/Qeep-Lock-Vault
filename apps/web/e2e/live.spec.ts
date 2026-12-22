@@ -136,11 +136,45 @@ test('create a vault, deposit, request, cancel, execute, spill, then restore on 
   await page.getByRole('button', { name: 'Review' }).click();
   await page.getByTestId('connect-wallet').click();
   await page.getByRole('button', { name: 'Browser wallet' }).first().click();
+  // UF-21: a name another vault on this device uses is refused before the wallet opens.
+  await page.evaluate(() => localStorage.setItem('qeep:vault-name:31337:0x00000000000000000000000000000000000000aa', 'Family savings'));
+  await page.locator('#newVaultName').fill('family savings');
+  await page.getByRole('button', { name: 'Create vault' }).click();
+  await expect(page.locator('#newVaultNameE')).toContainText('already uses this name');
+  await expect(page.locator('#newVaultName')).toBeFocused();
+  await page.screenshot({ path: 'test-results/live-name-taken.png' });
+  await page.evaluate(() => localStorage.setItem('qeep:vault-name:31337:0x00000000000000000000000000000000000000aa', 'Other vault'));
+  await page.locator('#newVaultName').fill('  Family   savings ');
+  await page.screenshot({ path: 'test-results/live-name-create.png', fullPage: true });
   await page.getByRole('button', { name: 'Create vault' }).click();
   await page.waitForURL(/\/app\/v\/31337\/0x[0-9a-f]{40}\/overview/, { timeout: 60_000 });
   const vault = page.url().match(/0x[0-9a-f]{40}/)![0];
   await expect(page.getByText('Locked. Nothing is waiting to leave.')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText('1,024 of 1,024')).toBeVisible();
+
+  // UF-21: the name from setup is the title; rename it in place, cancel, and clear it.
+  const title = page.locator('#viewTitle');
+  await expect(title).toHaveText('Family savings');
+  await expect(page.locator('.vaultchip')).toContainText('Family savings');
+  await page.screenshot({ path: 'test-results/live-name-title.png' });
+  await page.getByRole('button', { name: 'Rename vault' }).click();
+  await expect(page.locator('#vaultName')).toBeFocused();
+  await page.locator('#vaultName').fill('');
+  await page.keyboard.press('Enter');
+  await expect(title).toHaveText(/^Vault 0x/);
+  await page.getByRole('button', { name: 'Rename vault' }).click();
+  await page.locator('#vaultName').fill('Dropped');
+  await page.keyboard.press('Escape');
+  await expect(title).toHaveText(/^Vault 0x/);
+  await expect(page.getByRole('button', { name: 'Rename vault' })).toBeFocused();
+  await page.getByRole('button', { name: 'Rename vault' }).click();
+  await page.locator('#vaultName').fill('other VAULT');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#vaultNameE')).toContainText('already uses this name');
+  await page.locator('#vaultName').fill('Long-term stocks');
+  await page.screenshot({ path: 'test-results/live-rename.png' });
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(title).toHaveText('Long-term stocks');
 
   // UF-05: a reload wipes the unlocked seed; the passphrase unlocks it again.
   await page.reload();
@@ -156,6 +190,7 @@ test('create a vault, deposit, request, cancel, execute, spill, then restore on 
   await expect(page.locator('#unlockPass')).toHaveAttribute('type', 'password');
   await page.getByRole('button', { name: 'Unlock Q-Key' }).click();
   await expect(page.getByText('Q-Key unlocked in this tab.')).toBeVisible({ timeout: 60_000 });
+  await expect(title).toHaveText('Long-term stocks'); // kept after the reload
 
   // UF-07: deposit 1 ETH from the wallet.
   await page.getByRole('link', { name: 'Deposit', exact: true }).first().click();

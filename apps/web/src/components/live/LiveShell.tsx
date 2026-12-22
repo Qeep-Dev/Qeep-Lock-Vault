@@ -5,10 +5,12 @@ import Link from 'next/link';
 import { Sprite } from '@/components/qeep/Sprite';
 import { LIVE_NETWORK } from '@/vault/chain';
 import { listQKeys } from '@/vault/qkey-store';
+import { useVaultName } from '@/vault/names';
 import { fetchStatus, type ApiStatus } from '@/vault/reads';
 import { useOnline } from './useOnline';
 import { short } from './kit';
 import { AlertsBell } from './Alerts';
+import { VaultName } from './VaultName';
 import { WalletButton } from './WalletButton';
 
 /*
@@ -50,6 +52,7 @@ function Wordmark() {
 }
 
 export function LiveShell({ view, vault, children }: { view: ShellView; vault?: string; children: React.ReactNode }) {
+  const name = useVaultName(vault);
   const [local, setLocal] = useState<string[] | null>(null);
   useEffect(() => {
     listQKeys()
@@ -81,7 +84,7 @@ export function LiveShell({ view, vault, children }: { view: ShellView; vault?: 
         <aside className="side" aria-label="App navigation">
           <Wordmark />
           <div className="vaultchip" data-live="1">
-            <b>{vault ? 'Vault' : 'QEEP app'}</b>
+            <b>{vault ? name || 'Vault' : 'QEEP app'}</b>
             <span className={vault ? 'num' : undefined}>
               {vault ? short(vault) : local === null ? '…' : `${local.length} ${local.length === 1 ? 'vault' : 'vaults'} on this device`}
             </span>
@@ -100,7 +103,9 @@ export function LiveShell({ view, vault, children }: { view: ShellView; vault?: 
               {local.slice(0, 6).map((v) => (
                 <Link key={v} className="sidelink" href={`/app/v/${LIVE_NETWORK?.chain.id}/${v.toLowerCase()}/overview`} aria-current={vault?.toLowerCase() === v.toLowerCase() ? 'page' : undefined}>
                   <span className="side__vdot" aria-hidden="true" />
-                  <span className="num">{short(v)}</span>
+                  <span>
+                    <VaultName address={v} />
+                  </span>
                 </Link>
               ))}
             </nav>

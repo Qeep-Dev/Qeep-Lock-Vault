@@ -8,6 +8,7 @@ import { assertQeepVault, NotQeepVaultError } from '@/vault/reads';
 import { APPROVED } from './copy';
 import { NetworkBanners, checkAddress, short } from './kit';
 import { Loader } from './Loader';
+import { VaultName } from './VaultName';
 import { useOnline } from './useOnline';
 
 export const vaultHref = (address: string, view = 'overview') => `/app/v/${LIVE_NETWORK?.chain.id}/${address.toLowerCase()}/${view}`;
@@ -75,8 +76,12 @@ export function LiveHome() {
               <li className="role" key={v}>
                 <div className="role__who">
                   <div>
-                    <b className="num">{short(v)}</b>
-                    <p>{note}</p>
+                    <b>
+                      <VaultName address={v} />
+                    </b>
+                    <p>
+                      <span className="num">{short(v)}</span> · {note}
+                    </p>
                   </div>
                 </div>
                 <a className="btn btn--navy btn--sm" href={vaultHref(v)}>

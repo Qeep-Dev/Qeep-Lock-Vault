@@ -19,7 +19,7 @@ const ev = (event: string, args: Record<string, unknown>, over: Partial<ApiActiv
 
 describe('toNotice', () => {
   it('raises a toast for ETH with a readable amount', () => {
-    expect(toNotice(VAULT, ev('EthReceived', { from: FROM, amount: '1500000000000000' }), {})).toMatchObject({ kind: 'deposit', title: 'Deposit received', detail: '0.0015 ETH from 0xcccc…cccc', toast: true });
+    expect(toNotice(VAULT, ev('EthReceived', { from: FROM, amount: '1500000000000000' }), {})).toMatchObject({ kind: 'deposit', tone: 'ok', title: 'Deposit received', detail: '0.0015 ETH from 0xcccc…cccc', toast: true });
     expect(toNotice(VAULT, ev('EthReceived', { from: FROM, amount: '1' }), {})!.detail).toContain('<0.000001 ETH');
   });
   it('shows a listed token with its decimals, and never toasts an unlisted or zero-value one', () => {
@@ -39,7 +39,7 @@ describe('withdrawal amounts', () => {
   const requested = ev('WithdrawRequested', { requestId: '3', asset: eth, to: FROM, amount: '500000000000000' });
   it('names the amount of executed and cancelled requests from the request itself', () => {
     const r = requestsIn([requested]);
-    expect(toNotice(VAULT, ev('WithdrawExecuted', { requestId: '3', executor: FROM, amountSent: '500000000000000' }), {}, r)).toMatchObject({ kind: 'execute', detail: '0.0005 ETH sent to 0xcccc…cccc', toast: true });
+    expect(toNotice(VAULT, ev('WithdrawExecuted', { requestId: '3', executor: FROM, amountSent: '500000000000000' }), {}, r)).toMatchObject({ kind: 'execute', tone: 'ok', detail: '0.0005 ETH sent to 0xcccc…cccc', toast: true });
     expect(toNotice(VAULT, ev('WithdrawCancelled', { requestId: '3' }), {}, r)).toMatchObject({ detail: '0.0005 ETH stays in the vault.', toast: true });
   });
   it('still reports the event when the request is not known', () => {
@@ -55,5 +55,12 @@ describe('baseline', () => {
     expect(b).toEqual({ block: 5, logIndex: 2 });
     expect(isNewer({ block: 9, logIndex: 0 }, b)).toBe(true);
     expect(baseline([], 0)).toEqual({ block: -1, logIndex: -1 });
+  });
+
+  it('colors waiting events yellow, finished ones green, and cancelled ones red', () => {
+    const tone = (event: string) => toNotice(VAULT, ev(event, { requestId: '1', asset: FROM, to: FROM, amount: '1', backup: FROM }), {})?.tone;
+    expect(['WithdrawRequested', 'WithdrawFlagged', 'ChangeQueued'].map(tone)).toEqual(['wait', 'wait', 'wait']);
+    expect(['WithdrawExecuted', 'Spilled'].map(tone)).toEqual(['ok', 'ok']);
+    expect(['WithdrawCancelled', 'ChangeCancelled'].map(tone)).toEqual(['bad', 'bad']);
   });
 });

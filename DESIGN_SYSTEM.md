@@ -92,6 +92,7 @@ Main scale (all `clamp`, negative letter-spacing for display):
 | Vault summary | `.vsum` | Navy panel: status, actions, mascot art in an amber circle, 4 facts + key meter |
 | Asset | `.asset` | Marks: ETH navy, ERC-20 ivory + navy border, Stock amber |
 | Activity | `.act` | Type icon, text, relative time |
+| Live event icon | `.tone--wait`, `.tone--ok`, `.tone--bad` | Activity, bell, and toast. Yellow `--amber`: requested, extended, queued. Green `#67C08B`: received, executed, applied. Red `#EE8375`: cancelled or failed. Navy icon on all three; the title always states the status too |
 | Form | `.field`, `.field__label`, `.field__help`, `.field__error[role=alert]`, `.input`, `.input--addr`, `.input-wrap` (symbol suffix), `.input-row` | `aria-invalid` turns the border red |
 | Choice | `.choices` (`--2`, `--3`), `.choice` | `.is-on` navy border; `.is-off` disabled; native radio inside |
 | Amount chips | `.chips > .chip` | — |
@@ -276,8 +277,8 @@ Status at the Phase 1 handoff (December 10, 2026): automated parity (`apps/web/e
 
 ## 14. PWA and offline
 
-- **Manifest:** `name` "QEEP", `short_name` "QEEP", `start_url` `/app` (Testnet/Mainnet) or `/demo/overview` (Demo), `display: standalone`, `background_color` `#F0EBDF`, `theme_color` `#F0EBDF`, padlock-Q icons at 192/512 plus maskable.
+- **Manifest:** `name` "QEEP", `short_name` "QEEP", `start_url` `/app` (Testnet/Mainnet) or `/demo/overview` (Demo), `display: standalone`, `background_color` `#101D32` (`#F0EBDF` in Demo), `theme_color` `#F0EBDF`, padlock-Q icons at 192/512 plus maskable.
 - **theme-color:** `#F7F4ED` on the landing page, `#F0EBDF` in the app (the prototype already switches it when changing mode).
 - **Meta already in the prototype:** `mobile-web-app-capable`, `apple-mobile-web-app-capable`, `apple-mobile-web-app-title` "QEEP".
-- **Layout:** tab bar with safe-area, `overscroll-behavior-y: none` in the app, transparent tap highlight, app splash in place of a PWA launch screen.
+- **Layout:** tab bar with safe-area, `overscroll-behavior-y: none` in the app, transparent tap highlight, app splash in place of a PWA launch screen. The installed live app opens with `Splash.tsx` (Product Owner request, December 22, 2026): navy, the mascot on its ivory disc, an amber ring that fills, then two halves that open like a vault door. Once per launch, standalone mode only, about 1.4 seconds from page start; a plain fade with reduced motion. iOS shows its own blank screen until the first paint, because no per-device `apple-touch-startup-image` files exist.
 - **Safe offline behavior:** the service worker only caches the static shell (HTML shell, CSS, JS, fonts, icons). It never caches `/api/*`, RPC responses, or anything containing signing data. Offline: an "Offline" banner, the last data labelled with its time, all write and signing actions disabled, the Q-Key stays locked in IndexedDB.

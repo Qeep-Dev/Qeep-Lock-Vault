@@ -8,8 +8,9 @@ import { baseline, isNewer, maskDetail, requestsIn, toNotice, type Listed, type 
 import { LIVE_NETWORK, explorerTx } from '@/vault/chain';
 import { listQKeys } from '@/vault/qkey-store';
 import { fetchActivity, fetchChainEvents, fetchListedTokens, headBlock, type ApiActivity } from '@/vault/reads';
-import { VAULT_CHANGED_EVENT, VAULT_READ_EVENT, short, syncVault, type VaultSync } from './kit';
+import { VAULT_CHANGED_EVENT, VAULT_READ_EVENT, syncVault, type VaultSync } from './kit';
 import { Loader } from './Loader';
+import { VaultName } from './VaultName';
 import { STARS, useHidden } from './Money';
 
 /*
@@ -271,13 +272,13 @@ function EventToast({ n, onClose }: { n: Notice; onClose: (id: string) => void }
   }, [paused, n.id, onClose]);
   return (
     <div className="toast" data-testid="event-toast" data-kind={n.kind} onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} onFocus={() => setPaused(true)} onBlur={() => setPaused(false)}>
-      <span className="toast__i" aria-hidden="true">
+      <span className={`toast__i tone--${n.tone}`} aria-hidden="true">
         <EventIcon kind={n.kind} />
       </span>
       <div className="toast__x">
         <b>{n.title}</b>
         <p>
-          {(hidden ? maskDetail(n, STARS) : n.detail).replace(/\.$/, '')}. Vault {short(n.vault)}.
+          {(hidden ? maskDetail(n, STARS) : n.detail).replace(/\.$/, '')}. <VaultName address={n.vault} prefix />.
         </p>
         <Link className="toast__act" href={vaultHref(n)} onClick={() => onClose(n.id)}>
           {n.view.startsWith('withdrawals/') ? 'View withdrawal' : n.view === 'security' ? 'Open Security' : 'Open vault'}
@@ -394,7 +395,7 @@ export function AlertsBell({ vault }: { vault?: string }) {
                 const tx = explorerTx(n.txHash as `0x${string}`);
                 return (
                   <li key={`${n.vault}:${n.id}`} className={marked.has(n.id) ? 'is-new' : undefined}>
-                    <span className={`bell__i bell__i--${n.kind}`} aria-hidden="true">
+                    <span className={`bell__i tone--${n.tone}`} aria-hidden="true">
                       <EventIcon kind={n.kind} />
                     </span>
                     <div className="bell__x">
@@ -403,7 +404,7 @@ export function AlertsBell({ vault }: { vault?: string }) {
                       </Link>
                       <p>{hidden ? maskDetail(n, STARS) : n.detail}</p>
                       <small>
-                        {time(n.time)} · Vault <span className="num">{short(n.vault)}</span>
+                        {time(n.time)} · <VaultName address={n.vault} prefix />
                         {tx && (
                           <>
                             {' · '}

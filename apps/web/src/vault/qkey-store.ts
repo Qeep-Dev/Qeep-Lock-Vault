@@ -21,6 +21,8 @@ export type QKeyStatus = 'not-deployed' | 'deploying' | 'deployed' | 'rotating' 
 
 /** Vault settings chosen during setup, kept so an interrupted setup can resume (UF-04). */
 export interface SetupDraft {
+  /** Name for the new vault (UF-21), moved to the name store once the address exists. */
+  name?: string;
   defaultDrip: string; // seconds, decimal
   backup: Address;
   cancelAddr: Address | null;
