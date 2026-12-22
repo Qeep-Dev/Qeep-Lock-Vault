@@ -16,6 +16,7 @@ import {
   withTx,
   type Db,
 } from '@qeep/db';
+import { START_PREFIX } from './telegram';
 import {
   InputError,
   apiError,
@@ -210,9 +211,11 @@ export const handleCreateSubscription = (req: Request, _p: Params, deps: Deps) =
       {
         data: {
           id: created.id,
-          startLink: `https://t.me/${deps.env.telegramBot}?start=${created.startToken}`,
-          // Same one-time token: the first chat that sends it (private or group) becomes the target.
-          startGroupLink: `https://t.me/${deps.env.telegramBot}?startgroup=${created.startToken}`,
+          // One one-time token behind both links, each marked with the chat type it is valid in. The webhook
+          // ignores a link sent from the other chat type without using it up: Telegram Desktop can auto-send
+          // a startgroup payload in the private chat with the bot before the group gets it.
+          startLink: `https://t.me/${deps.env.telegramBot}?start=${START_PREFIX.private}${created.startToken}`,
+          startGroupLink: `https://t.me/${deps.env.telegramBot}?startgroup=${START_PREFIX.group}${created.startToken}`,
           startLinkExpiresAt: created.startTokenExpiresAt.toISOString(),
           managementToken: created.managementToken,
         },

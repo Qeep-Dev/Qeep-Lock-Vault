@@ -3,7 +3,7 @@ import { createTestDb } from '@qeep/db/testing';
 import { VAULT_A } from '@qeep/indexer/fixtures';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readEnv } from './api';
-import { REPLIES, handleTelegramWebhook, parseStart, readTelegramEnv, type TelegramDeps } from './telegram';
+import { REPLIES, START_PREFIX, handleTelegramWebhook, parseStart, readTelegramEnv, type TelegramDeps } from './telegram';
 
 const KEY_B64 = Buffer.alloc(32, 7).toString('base64');
 const TOKEN = '123456789:AAFakeTokenForTests_abcdefghijklmnopq';
@@ -57,15 +57,25 @@ describe('readTelegramEnv', () => {
 describe('parseStart', () => {
   it('accepts /start in private chats and /start@bot in groups only', () => {
     const t = 'A'.repeat(43);
-    expect(parseStart(update(`/start ${t}`), 'qeep_test_bot')).toEqual({ chatId: '555001', token: t });
-    expect(parseStart(update(`/start@QEEP_test_bot ${t}`, { id: -1009, type: 'supergroup' }), 'qeep_test_bot')).toEqual({ chatId: '-1009', token: t });
+    expect(parseStart(update(`/start ${t}`), 'qeep_test_bot')).toEqual({ chatId: '555001', chat: 'private', token: t, tokenFor: null });
+    expect(parseStart(update(`/start@QEEP_test_bot ${t}`, { id: -1009, type: 'supergroup' }), 'qeep_test_bot')).toEqual({ chatId: '-1009', chat: 'group', token: t, tokenFor: null });
     expect(parseStart(update(`/start ${t}`, { id: -1009, type: 'group' }), 'qeep_test_bot')).toBeNull();
     expect(parseStart(update(`/start@other_bot ${t}`, { id: -1009, type: 'group' }), 'qeep_test_bot')).toBeNull();
     expect(parseStart(update(`/start ${t}`, { id: -1009, type: 'channel' }), 'qeep_test_bot')).toBeNull();
     expect(parseStart(update('hello'), 'qeep_test_bot')).toBeNull();
-    expect(parseStart(update('/start'), 'qeep_test_bot')).toEqual({ chatId: '555001', token: null });
-    expect(parseStart(update('/start bad!token'), 'qeep_test_bot')).toEqual({ chatId: '555001', token: null });
+    expect(parseStart(update('/start'), 'qeep_test_bot')).toEqual({ chatId: '555001', chat: 'private', token: null, tokenFor: null });
+    expect(parseStart(update('/start bad!token'), 'qeep_test_bot')).toEqual({ chatId: '555001', chat: 'private', token: null, tokenFor: null });
     expect(parseStart({ nope: 1 }, 'qeep_test_bot')).toBeNull();
+    // App links mark the chat type in front of the 43-character token.
+    const tok = 'A'.repeat(43);
+    expect(parseStart(update(`/start p${tok}`), 'qeep_test_bot')).toEqual({ chatId: '555001', chat: 'private', token: tok, tokenFor: 'private' });
+    expect(parseStart(update(`/start@qeep_test_bot g${tok}`, { id: -1009, type: 'group' }), 'qeep_test_bot')).toEqual({
+      chatId: '-1009',
+      chat: 'group',
+      token: tok,
+      tokenFor: 'group',
+    });
+    expect(parseStart(update(`/start ${'g'.repeat(43)}`), 'qeep_test_bot')).toEqual({ chatId: '555001', chat: 'private', token: 'g'.repeat(43), tokenFor: null });
   });
 });
 
@@ -101,6 +111,33 @@ describe('POST /api/v1/telegram/webhook', () => {
     await handleTelegramWebhook(post(update(`/start@qeep_test_bot ${sub.startToken}`, { id: -1002233, type: 'supergroup' })), {}, deps);
     expect(replies[0]).toEqual({ chat_id: '-1002233', text: REPLIES.verified });
     expect(decryptTarget(tg.key, (await stored(sub.id)).targetCiphertext!, sub.id)).toBe('-1002233');
+  });
+
+  it('keeps a group link unused when it arrives in the private chat first, then verifies the group', async () => {
+    const sub = await newSub();
+    const groupPayload = `${START_PREFIX.group}${sub.startToken}`;
+    const priv = harness();
+    await handleTelegramWebhook(post(update(`/start ${groupPayload}`)), {}, priv.deps);
+    expect(priv.replies).toEqual([{ chat_id: '555001', text: REPLIES.groupLinkInPrivate }]);
+    expect((await stored(sub.id)).verifiedAt).toBeNull();
+
+    const group = harness();
+    await handleTelegramWebhook(post(update(`/start@qeep_test_bot ${groupPayload}`, { id: -1004455, type: 'supergroup' })), {}, group.deps);
+    expect(group.replies).toEqual([{ chat_id: '-1004455', text: REPLIES.verified }]);
+    expect(decryptTarget(tg.key, (await stored(sub.id)).targetCiphertext!, sub.id)).toBe('-1004455');
+  });
+
+  it('keeps a private link unused when it is sent in a group', async () => {
+    const sub = await newSub();
+    const privatePayload = `${START_PREFIX.private}${sub.startToken}`;
+    const group = harness();
+    await handleTelegramWebhook(post(update(`/start@qeep_test_bot ${privatePayload}`, { id: -1004455, type: 'group' })), {}, group.deps);
+    expect(group.replies).toEqual([{ chat_id: '-1004455', text: REPLIES.privateLinkInGroup }]);
+    expect((await stored(sub.id)).verifiedAt).toBeNull();
+
+    const priv = harness();
+    await handleTelegramWebhook(post(update(`/start ${privatePayload}`)), {}, priv.deps);
+    expect(priv.replies).toEqual([{ chat_id: '555001', text: REPLIES.verified }]);
   });
 
   it('reports an expired link and leaves the subscription unverified', async () => {
