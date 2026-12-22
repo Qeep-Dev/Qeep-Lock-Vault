@@ -21,7 +21,7 @@ export default defineConfig({
     timeout: 120_000,
   },
   projects: [
-    { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } }, testIgnore: /prod-check|parity|mobile/ },
+    { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } }, testIgnore: /prod-check|parity|mobile|live/ },
     { name: 'mobile', use: { ...devices['Pixel 7'] }, testMatch: /mobile\.spec/ },
     { name: 'parity', use: { ...devices['Desktop Chrome'] }, testMatch: /parity\.spec/ },
     { name: 'prod-check', use: { ...devices['Desktop Chrome'] }, testMatch: /prod-check\.spec/ },

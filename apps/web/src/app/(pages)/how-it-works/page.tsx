@@ -1,3 +1,4 @@
+import { ENV_COPY } from '@/config/envCopy';
 import type { Metadata } from 'next';
 import { PageFrame } from '@/components/site/PageFrame';
 import { SITE_URL } from '@/config/env';
@@ -75,7 +76,7 @@ export default function HowItWorksPage() {
         <li><b>A claim about the chain.</b> The consensus, sequencer, and bridge of Robinhood Chain are outside QEEP’s control.</li>
         <li><b>A guarantee.</b> No vault is beyond attack, which is why there is a delay and a Spill.</li>
         <li><b>Affiliated with Robinhood.</b> “Built on” describes the network, nothing more.</li>
-        <li><b>Released.</b> This is a design prototype, and an external review comes before any mainnet beta.</li>
+        <li>{ENV_COPY ? <><b>{ENV_COPY.notReleased.b}</b> {ENV_COPY.notReleased.text}</> : <><b>Released.</b> This is a design prototype, and an external review comes before any mainnet beta.</>}</li>
       </ul>
       <div className="formfoot" style={{ marginTop: 28 }}>
         <a className="btn btn--amber" href="/demo/overview">Open the demo vault</a>
