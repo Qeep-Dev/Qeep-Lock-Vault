@@ -1,8 +1,12 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Sprite } from '@/components/qeep/Sprite';
 import { LIVE_NETWORK } from '@/vault/chain';
+import { listQKeys } from '@/vault/qkey-store';
+import { fetchStatus, type ApiStatus } from '@/vault/reads';
+import { useOnline } from './useOnline';
 import { short } from './kit';
 import { WalletButton } from './WalletButton';
 
@@ -45,6 +49,12 @@ function Wordmark() {
 }
 
 export function LiveShell({ view, vault, children }: { view: ShellView; vault?: string; children: React.ReactNode }) {
+  const [local, setLocal] = useState<string[] | null>(null);
+  useEffect(() => {
+    listQKeys()
+      .then((ks) => setLocal([...new Set(ks.filter((k) => k.chainId === LIVE_NETWORK?.chain.id).flatMap((k) => k.vaults))]))
+      .catch(() => setLocal([]));
+  }, [vault]);
   const base = vault ? `/app/v/${LIVE_NETWORK?.chain.id}/${vault.toLowerCase()}` : '';
   const vaultItems: Item[] = vault
     ? [
@@ -71,8 +81,9 @@ export function LiveShell({ view, vault, children }: { view: ShellView; vault?: 
           <Wordmark />
           <div className="vaultchip" data-live="1">
             <b>{vault ? 'Vault' : 'QEEP app'}</b>
-            <span className={vault ? 'num' : undefined}>{vault ? short(vault) : LIVE_NETWORK?.name}</span>
-            {vault && <span>{LIVE_NETWORK?.name}</span>}
+            <span className={vault ? 'num' : undefined}>
+              {vault ? short(vault) : local === null ? '…' : `${local.length} ${local.length === 1 ? 'vault' : 'vaults'} on this device`}
+            </span>
           </div>
           <nav className="side__nav" aria-label="App">
             {(vault ? vaultItems : appItems).map((it) => (
@@ -82,16 +93,27 @@ export function LiveShell({ view, vault, children }: { view: ShellView; vault?: 
               </Link>
             ))}
           </nav>
-          {vault && (
-            <div className="side__foot">
-              {appItems.map((it) => (
+          {local && local.length > 0 && (
+            <nav className="side__vaults" aria-label="Vaults on this device">
+              <p className="side__k">On this device</p>
+              {local.slice(0, 6).map((v) => (
+                <Link key={v} className="sidelink" href={`/app/v/${LIVE_NETWORK?.chain.id}/${v.toLowerCase()}/overview`} aria-current={vault?.toLowerCase() === v.toLowerCase() ? 'page' : undefined}>
+                  <span className="side__vdot" aria-hidden="true" />
+                  <span className="num">{short(v)}</span>
+                </Link>
+              ))}
+            </nav>
+          )}
+          <div className="side__foot">
+            {vault &&
+              appItems.map((it) => (
                 <Link key={it.id} className="sidelink" href={it.href}>
                   <Ic id={it.icon} />
                   {it.id === 'setup' ? 'Create a vault' : it.id === 'restore' ? 'Restore Q-Key' : 'All vaults'}
                 </Link>
               ))}
-            </div>
-          )}
+            <NetworkStatus />
+          </div>
         </aside>
         <div className="live-app__col">
           <header className="apptop live-top">
@@ -113,5 +135,41 @@ export function LiveShell({ view, vault, children }: { view: ShellView; vault?: 
         </nav>
       </div>
     </>
+  );
+}
+
+/** Sidebar footer: the target network and how fresh the indexed data is (XS-03, XS-06). Refreshes every 30 seconds. */
+function NetworkStatus() {
+  const online = useOnline();
+  const [st, setSt] = useState<ApiStatus | null | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    const load = () => fetchStatus().then((x) => live && setSt(x));
+    void load();
+    const t = setInterval(load, 30_000);
+    return () => {
+      live = false;
+      clearInterval(t);
+    };
+  }, []);
+  const state = !online ? 'Offline' : st === undefined ? 'Checking…' : st === null ? 'Index unavailable' : st.freshness === 'fresh' ? 'Synced' : 'Syncing';
+  const bad = !online || st === null;
+  return (
+    <div className="side__net" data-testid="side-network">
+      <p className="side__netname">
+        <i className={bad ? 'is-bad' : st?.freshness === 'fresh' ? 'is-ok' : ''} aria-hidden="true" />
+        {LIVE_NETWORK?.name}
+      </p>
+      <p className="side__netstate">
+        {state}
+        {st?.indexedBlock ? (
+          <>
+            {' · block '}
+            <span className="num">{st.indexedBlock.toLocaleString('en-US')}</span>
+          </>
+        ) : null}
+      </p>
+      <p className="side__legal">Built on Robinhood Chain. QEEP is not affiliated with Robinhood.</p>
+    </div>
   );
 }

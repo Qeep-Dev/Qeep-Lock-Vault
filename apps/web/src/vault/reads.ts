@@ -225,7 +225,11 @@ export interface ApiActivity {
 async function api<T>(path: string): Promise<{ data: T; meta?: Record<string, unknown> } | null> {
   try {
     const res = await fetch(`/api/v1${path}`, { headers: { accept: 'application/json' }, cache: 'no-store' });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      // Drain the body so the connection is released (an unread error body keeps the request open).
+      await res.body?.cancel().catch(() => undefined);
+      return null;
+    }
     return (await res.json()) as { data: T };
   } catch {
     return null;
