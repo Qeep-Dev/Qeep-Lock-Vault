@@ -5,15 +5,16 @@ import Link from 'next/link';
 import { useConfig } from 'wagmi';
 import { zeroAddress, type Address, type Hex } from 'viem';
 import { ChangeKind, FIRST_RESERVED_LEAF, LEAVES, LOW_KEYS_WARNING, MAX_ASSETS, MAX_DELAY, MAX_TIMEKEEPERS, encodeChangeData } from '@qeep/sdk';
-import { discardOutbox, sendEth, sendOutbox, TxFailedError, type QIntent, type TxStageEvent } from '@/vault/actions';
+import { confirmTx, discardOutbox, sendEth, sendOutbox, TxFailedError, type QIntent, type TxStageEvent } from '@/vault/actions';
 import { LIVE_NETWORK, explorerAddress, explorerTx } from '@/vault/chain';
 import { listOutbox, qkeysForVault, updateQKey, type OutboxItem, type StoredQKey } from '@/vault/qkey-store';
 import { tokenMeta, type LiveRequest, type VaultSnapshot } from '@/vault/reads';
 import { lockQKey, useUnlocked } from '@/vault/session';
 import { AuthorizeDialog, UnlockPanel, type AuthorizeRequest } from './AuthorizeDialog';
 import { NetworkBanners, RpcError, TxProgress, checkAddress, countdown, dripLabel, duration, fmtAmount, parseAmount, short, useCanWrite, useChainNow, useVault, when } from './kit';
+import { Select } from './Select';
 import { RequestCard, WalletAction, assetOf, reqLabel } from './RequestCard';
-import { Activity } from './Activity';
+import { Activity, WithdrawalHistory } from './Activity';
 import { Loader } from './Loader';
 import { CopyAddress, STARS, UsdTotal, useEthUsd, useHidden } from './Money';
 import { usdText, usdValue } from '@/vault/usd';
@@ -85,7 +86,7 @@ export function VaultApp({ address, view, requestId }: { address: Address; view:
         <NetworkBanners status={status} />
         <Head address={address} qk={qk} />
         {loading && <Loader title="Opening your vault" sub="Reading balances and withdrawals from the chain." />}
-        {error && <RpcError message={error} onRetry={() => void reload()} />}
+        {error && <RpcError problem={error} onRetry={reload} />}
       </>
     );
   }
@@ -150,7 +151,10 @@ export function VaultApp({ address, view, requestId }: { address: Address; view:
         req={auth}
         qk={qkActive ? qk : null}
         vault={address}
-        onClose={() => setAuth(null)}
+        onClose={() => {
+          setAuth(null);
+          void refreshLocal();
+        }}
         onDone={(receipt, leaf) => {
           const label = auth?.label ?? 'Action';
           setAuth(null);
@@ -425,7 +429,8 @@ function Deposit({ snap, onChanged }: { snap: VaultSnapshot; onChanged: () => vo
     if (!v || v <= 0n) return setErr('Enter an amount greater than zero.');
     setErr('');
     try {
-      await sendEth(config, snap.address, v, setEv);
+      if (ev?.stage === 'unconfirmed') await confirmTx(ev.hash, setEv);
+      else await sendEth(config, snap.address, v, setEv);
       setAmount('');
       onChanged();
     } catch {
@@ -561,13 +566,12 @@ function Withdrawals({
           <label className="field__label" htmlFor="wAsset">
             Asset
           </label>
-          <select className="input" id="wAsset" value={asset} onChange={(e) => setAsset(e.target.value as Address)}>
-            {snap.balances.map((b) => (
-              <option key={b.asset} value={b.asset}>
-                {b.symbol} · {fmtAmount(b.amount, b.decimals)} in vault
-              </option>
-            ))}
-          </select>
+          <Select
+            id="wAsset"
+            value={asset}
+            onChange={setAsset}
+            options={snap.balances.map((b) => ({ value: b.asset, label: b.symbol, note: `${fmtAmount(b.amount, b.decimals)} in vault`, icon: <TokenLogo asset={b.asset} symbol={b.symbol} /> }))}
+          />
         </div>
         <div className="field">
           <label className="field__label" htmlFor="wTo">
@@ -592,14 +596,7 @@ function Withdrawals({
           <label className="field__label" htmlFor="wDelay">
             Delay
           </label>
-          <select className="input" id="wDelay" value={delay.toString()} onChange={(e) => setDelay(BigInt(e.target.value))}>
-            {delays.map((d) => (
-              <option key={d.toString()} value={d.toString()}>
-                {dripLabel(d)}
-                {d === snap.config.defaultDrip ? ' (default Drip)' : ''}
-              </option>
-            ))}
-          </select>
+          <Select id="wDelay" value={delay} onChange={setDelay} options={delays.map((d) => ({ value: d, label: dripLabel(d) + (d === snap.config.defaultDrip ? ' (default Drip)' : '') }))} />
           {errs.delay && <p className="field__error">{errs.delay}</p>}
         </div>
         <div className="formfoot">
@@ -613,7 +610,7 @@ function Withdrawals({
           History
         </h2>
         {hist.length ? (
-          hist.map((r) => <RequestCard key={String(r.id)} r={r} snap={snap} now={now} hasQKey={qkActive} onCancelQ={onCancelQ} onChanged={onChanged} detailHref={`${base}/withdrawals/${r.id}`} />)
+          <WithdrawalHistory snap={snap} requests={hist} base={base} />
         ) : (
           <p className="muted">No closed requests yet.</p>
         )}
@@ -789,13 +786,18 @@ function Security({ snap, now, keys, onPrepared, qk, qkActive, ask, onChanged }:
           <label className="field__label" htmlFor="ck">
             Change
           </label>
-          <select className="input" id="ck" value={kind} onChange={(e) => setKind(Number(e.target.value))}>
-            <option value={ChangeKind.BACKUP}>Change backup address</option>
-            <option value={ChangeKind.TK_ADD}>Add Timekeeper</option>
-            <option value={ChangeKind.TK_REMOVE}>Remove Timekeeper</option>
-            <option value={ChangeKind.CANCEL_ADDR}>Replace cancel-only address</option>
-            <option value={ChangeKind.ASSET_REMOVE}>Remove asset from Spill</option>
-          </select>
+          <Select
+            id="ck"
+            value={kind}
+            onChange={setKind}
+            options={[
+              { value: ChangeKind.BACKUP, label: 'Change backup address' },
+              { value: ChangeKind.TK_ADD, label: 'Add Timekeeper' },
+              { value: ChangeKind.TK_REMOVE, label: 'Remove Timekeeper' },
+              { value: ChangeKind.CANCEL_ADDR, label: 'Replace cancel-only address' },
+              { value: ChangeKind.ASSET_REMOVE, label: 'Remove asset from Spill' },
+            ]}
+          />
         </div>
         <div className="field">
           <label className="field__label" htmlFor="cv">

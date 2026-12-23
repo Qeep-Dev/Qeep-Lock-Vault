@@ -10,6 +10,7 @@ import { useAccount } from 'wagmi';
 import { LIVE_NETWORK, explorerTx } from '@/vault/chain';
 import { fetchStatus, readVault, type ApiStatus, type VaultSnapshot } from '@/vault/reads';
 import type { TxStageEvent } from '@/vault/actions';
+import { explainRead, type ReadProblem } from '@/vault/errors';
 import { ENV_COPY } from '@/config/envCopy';
 import { APPROVED } from './copy';
 import { useOnline } from './useOnline';
@@ -121,7 +122,7 @@ const fingerprint = (s: VaultSnapshot) =>
 export interface VaultData {
   snap: VaultSnapshot | null;
   status: ApiStatus | null;
-  error: string | null;
+  error: ReadProblem | null;
   loading: boolean;
   reload: () => Promise<void>;
 }
@@ -129,7 +130,7 @@ export interface VaultData {
 export function useVault(address: Address | null, intervalMs = 12_000): VaultData {
   const [snap, setSnap] = useState<VaultSnapshot | null>(null);
   const [status, setStatus] = useState<ApiStatus | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ReadProblem | null>(null);
   const [loading, setLoading] = useState(true);
   const online = useOnline();
   const shown = useRef<VaultSnapshot | null>(null);
@@ -149,7 +150,7 @@ export function useVault(address: Address | null, intervalMs = 12_000): VaultDat
       setStatus(st);
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(explainRead(e));
     } finally {
       setLoading(false);
     }
@@ -226,7 +227,7 @@ export function TxProgress({ ev, withQKey = true }: { ev: TxStageEvent | null; w
   if (!ev) return null;
   const stages = withQKey ? STAGES : STAGES.slice(1);
   const failed = ev.stage === 'failed';
-  const idx = failed ? -1 : stages.findIndex((s) => s.stage === ev.stage);
+  const idx = failed ? -1 : stages.findIndex((s) => s.stage === (ev.stage === 'unconfirmed' ? 'submitted' : ev.stage));
   const hash = 'hash' in ev ? (ev.hash as Hex | undefined) : undefined;
   const link = hash ? explorerTx(hash) : null;
   return (
@@ -240,6 +241,11 @@ export function TxProgress({ ev, withQKey = true }: { ev: TxStageEvent | null; w
             </li>
           ))}
         </ol>
+      )}
+      {ev.stage === 'unconfirmed' && (
+        <p className="note" role="alert" style={{ marginTop: 10 }}>
+          <b>Sent, not confirmed yet.</b> The network has not reported the result. The transaction may still go through, so check it before you send another one.
+        </p>
       )}
       {failed && (
         <p className="field__error" role="alert">
@@ -264,14 +270,37 @@ export function TxProgress({ ev, withQKey = true }: { ev: TxStageEvent | null; w
 }
 
 /** Per-card error state with "Try again" (XS-07). */
-export function RpcError({ message, onRetry }: { message: string; onRetry: () => void }) {
+export function RpcError({ problem, onRetry }: { problem: ReadProblem; onRetry: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  async function retry() {
+    setBusy(true);
+    await onRetry();
+    setBusy(false);
+  }
   return (
-    <div className="card" role="alert" data-testid="rpc-error">
-      <p className="card__title">The network did not answer.</p>
-      <p className="card__sub">{message}</p>
-      <button className="btn btn--line btn--sm" type="button" onClick={onRetry}>
-        Try again
-      </button>
+    <div className="card rpcerr" data-testid="rpc-error">
+      <span className="rpcerr__i" aria-hidden="true">
+        <svg className="ic" viewBox="0 0 24 24">
+          <path d="M3 9.5a13 13 0 0 1 4-2.5M21 9.5A13 13 0 0 0 11 6M6.5 13.2a8 8 0 0 1 3.6-2M17.5 13.2a8 8 0 0 0-2.3-1.5M12 18.5v.1M4 3.5l16 17" />
+        </svg>
+      </span>
+      <div>
+        <div role="alert">
+          <h2 className="card__title">{problem.title}</h2>
+          <p className="card__sub">{problem.message}</p>
+        </div>
+        <div className="rpcerr__act">
+          {problem.retry ? (
+            <button className="btn btn--navy btn--sm" type="button" onClick={retry} disabled={busy}>
+              {busy ? 'Trying…' : 'Try again'}
+            </button>
+          ) : (
+            <a className="btn btn--navy btn--sm" href="/app">
+              All vaults
+            </a>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

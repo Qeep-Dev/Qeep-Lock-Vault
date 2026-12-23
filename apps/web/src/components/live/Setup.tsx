@@ -7,8 +7,9 @@ import { decodeEventLog, type Address, type Hex } from 'viem';
 import { qVaultFactoryAbi } from '@qeep/abi';
 import { MAX_TIMEKEEPERS } from '@qeep/sdk';
 import { LIVE_NETWORK } from '@/vault/chain';
-import { createVaultCall, sendContract, type TxStageEvent } from '@/vault/actions';
+import { confirmTx, createVaultCall, sendContract, type TxStageEvent } from '@/vault/actions';
 import { getQKey, updateQKey, type StoredQKey } from '@/vault/qkey-store';
+import { UserError } from '@/vault/errors';
 import { nameProblem } from './VaultName';
 import { MAX_NAME, cleanName, saveName } from '@/vault/names';
 import { readClient } from '@/vault/wagmi';
@@ -124,7 +125,7 @@ export function Setup() {
         /* other event */
       }
     }
-    if (!vault) throw new Error('The deployment landed, but no VaultCreated event was found.');
+    if (!vault) throw new UserError('The transaction went through, but no new vault was found in it.');
     const saved = await updateQKey(k.id, (x) => {
       x.status = 'deployed';
       x.vaults = [...new Set([...x.vaults, vault!])];
@@ -139,6 +140,7 @@ export function Setup() {
     setNameErr(taken);
     if (taken) return document.getElementById('newVaultName')?.focus();
     try {
+      if (tx?.stage === 'unconfirmed') return await finishDeploy(stored, (await confirmTx(tx.hash, setTx)).logs);
       const receipt = await sendContract(
         config,
         createVaultCall({ root: stored.root, pubSeed: stored.pubSeed, backup: backupAddr as Address, cancelAddr: (cancelAddr || null) as Address | null, defaultDrip: drip, timekeepers: tks as Address[] }),
@@ -328,7 +330,7 @@ export function Setup() {
           <p className="small" style={{ marginTop: 12 }}>{APPROVED.oneDevice}</p>
           <TxProgress ev={tx} withQKey={false} />
           <div className="formfoot">
-            <button className="btn btn--quiet btn--sm" type="button" onClick={() => setStep(4)} disabled={tx?.stage === 'wallet' || tx?.stage === 'submitted'}>
+            <button className="btn btn--quiet btn--sm" type="button" onClick={() => setStep(4)} disabled={tx?.stage === 'wallet' || tx?.stage === 'submitted' || tx?.stage === 'unconfirmed'}>
               Back
             </button>
             <button
@@ -339,7 +341,7 @@ export function Setup() {
               aria-describedby={can.reason ? 'deployWhy' : undefined}
               data-primary
             >
-              {tx?.stage === 'wallet' ? 'Confirm in your wallet…' : tx?.stage === 'submitted' ? 'Deploying…' : 'Create vault'}
+              {tx?.stage === 'wallet' ? 'Confirm in your wallet…' : tx?.stage === 'submitted' ? 'Deploying…' : tx?.stage === 'unconfirmed' ? 'Check again' : 'Create vault'}
             </button>
           </div>
           {can.reason && (

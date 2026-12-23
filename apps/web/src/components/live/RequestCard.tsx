@@ -6,12 +6,15 @@ import { useAccount, useConfig } from 'wagmi';
 import type { Abi, Address } from 'viem';
 import { qVaultAbi } from '@qeep/abi';
 import { TK_MAX_EXT } from '@qeep/sdk';
-import { sendContract, TxFailedError, type TxStageEvent } from '@/vault/actions';
+import { confirmTx, sendContract, TxFailedError, TxUnconfirmedError, type TxStageEvent } from '@/vault/actions';
+import { explainError } from '@/vault/errors';
 import type { AssetBalance, LiveRequest, VaultSnapshot } from '@/vault/reads';
 import { STARS, useHidden } from './Money';
 import { TxProgress, countdown, duration, fmtAmount, short, useCanWrite, when } from './kit';
+import { Select } from './Select';
 
-const TAG: Record<LiveRequest['state'], { cls: string; label: string }> = {
+/** Status badges: yellow while it waits, navy when someone can execute it, green when it went through, red when cancelled. */
+export const TAG: Record<LiveRequest['state'], { cls: string; label: string }> = {
   pending: { cls: 'tag--pending', label: 'Pending' },
   ready: { cls: 'tag--ready', label: 'Ready to execute' },
   cancelled: { cls: 'tag--cancelled', label: 'Cancelled' },
@@ -63,17 +66,18 @@ export function WalletAction({
   const running = ev?.stage === 'wallet' || ev?.stage === 'submitted';
   async function run() {
     try {
-      await sendContract(config, { address: vault, abi: qVaultAbi as Abi, functionName, args }, setEv);
+      if (ev?.stage === 'unconfirmed') await confirmTx(ev.hash, setEv);
+      else await sendContract(config, { address: vault, abi: qVaultAbi as Abi, functionName, args }, setEv);
       onDone();
     } catch (e) {
-      if (!(e instanceof TxFailedError)) setEv({ stage: 'failed', message: e instanceof Error ? e.message : String(e) });
+      if (!(e instanceof TxFailedError || e instanceof TxUnconfirmedError)) setEv({ stage: 'failed', message: explainError(e) });
     }
   }
   const reason = disabled ? why : can.reason;
   return (
     <div>
       <button className={'btn btn--sm ' + (primary && !disabled ? 'btn--amber' : 'btn--line')} type="button" onClick={run} disabled={disabled || !can.ok || running} data-primary={primary || undefined}>
-        {running ? busyLabel : label}
+        {running ? busyLabel : ev?.stage === 'unconfirmed' ? 'Check again' : label}
       </button>
       {reason && !running && <p className="field__help">{reason}</p>}
       {ev && ev.stage !== 'confirmed' && <TxProgress ev={ev} withQKey={false} />}
@@ -156,12 +160,14 @@ export function RequestCard({
           )}
         </div>
       )}
+      {state !== 'cancelled' && state !== 'spilled' && (
       <p className="req__facts">
         <span>
           {pend ? 'Ready at' : 'Ready since'} <b className="num">{when(r.executeAfter)}</b>
         </span>
         {r.flagged && <span>Your Timekeeper pushed the ready time later.</span>}
       </p>
+      )}
       {!open && <p className="req__perm">{closedNote({ ...r, state }, snap, hidden)}</p>}
       {full && open && (
         <ul className="roles" aria-label={`Who can act on ${reqLabel(r.id)}`}>
@@ -222,13 +228,7 @@ export function RequestCard({
                 <label className="field__label" htmlFor={`ext-${r.id}`}>
                   Extend by
                 </label>
-                <select className="input" id={`ext-${r.id}`} value={ext.toString()} onChange={(e) => setExt(BigInt(e.target.value))} disabled={!pend || r.flagged || !isTk} style={{ marginBottom: 8 }}>
-                  {EXTENSIONS.map((x) => (
-                    <option key={x.toString()} value={x.toString()}>
-                      {duration(x)}
-                    </option>
-                  ))}
-                </select>
+                <Select id={`ext-${r.id}`} value={ext} onChange={setExt} disabled={!pend || r.flagged || !isTk} options={EXTENSIONS.map((x) => ({ value: x, label: duration(x) }))} />
                 <WalletAction
                   label={`Extend delay by ${duration(ext)}`}
                   busyLabel="Extending…"

@@ -10,7 +10,7 @@
  *
  * The wallet only pays gas. It never sees the seed.
  */
-import { BaseError, ContractFunctionRevertedError, UserRejectedRequestError, type Abi, type Address, type Hex, type TransactionReceipt } from 'viem';
+import type { Abi, Address, Hex, TransactionReceipt } from 'viem';
 import { getAccount, sendTransaction, switchChain, writeContract } from 'wagmi/actions';
 import type { Config } from 'wagmi';
 import { qVaultAbi, qVaultFactoryAbi } from '@qeep/abi';
@@ -32,6 +32,7 @@ import {
   type QSig,
 } from '@qeep/sdk';
 import { LIVE_NETWORK } from './chain';
+import { UserError, explainError, isRejection } from './errors';
 import { deleteOutbox, encodeArgs, decodeArgs, idbJournalStore, putOutbox, type OutboxItem, type StoredQKey } from './qkey-store';
 import { getUnlocked } from './session';
 import { readClient } from './wagmi';
@@ -58,6 +59,8 @@ export type TxStageEvent =
   | { stage: 'qkey-signing' }
   | { stage: 'wallet' }
   | { stage: 'submitted'; hash: Hex }
+  /** Sent, but the network stopped answering before the receipt arrived. It may still land. */
+  | { stage: 'unconfirmed'; hash: Hex }
   | { stage: 'confirmed'; hash: Hex; receipt: TransactionReceipt }
   | { stage: 'failed'; message: string; hash?: Hex };
 
@@ -69,6 +72,14 @@ export class TxFailedError extends Error {
   ) {
     super(message);
     this.name = 'TxFailedError';
+  }
+}
+
+/** The transaction was sent and its result is unknown. Never sign or send it anew; look for its receipt first. */
+export class TxUnconfirmedError extends Error {
+  constructor(readonly hash: Hex) {
+    super('The transaction was sent but is not confirmed yet.');
+    this.name = 'TxUnconfirmedError';
   }
 }
 
@@ -109,7 +120,7 @@ function buildAction(intent: QIntent, ctx: Parameters<typeof spillAction>[0], va
 export async function prepareQAction(qk: StoredQKey, vault: Address, intent: QIntent): Promise<PreparedQAction> {
   const reader = viemVaultReader(readClient(), vault);
   const st = await reader.state();
-  if (st.root.toLowerCase() !== qk.root.toLowerCase()) throw new Error('This Q-Key is not the active key of this vault. Restore the current Q-Key from its backup.');
+  if (st.root.toLowerCase() !== qk.root.toLowerCase()) throw new UserError('This Q-Key is not the active key of this vault. Restore the current Q-Key from its backup.');
   const action = buildAction(intent, st, st.timestamp + VALID_FOR_SECONDS);
   const journal = await ensureJournal(qk);
   const s = await journal.state();
@@ -155,7 +166,7 @@ export async function authorizeQAction(
   onStage: (e: TxStageEvent) => void,
 ): Promise<{ receipt: TransactionReceipt; leafIndex: number }> {
   const u = getUnlocked(qk.id);
-  if (!u) throw new Error('Unlock your Q-Key first.');
+  if (!u) throw new UserError('Unlock your Q-Key first.');
   onStage({ stage: 'qkey-signing' });
   const journal = await ensureJournal(qk);
   const reader = viemVaultReader(readClient(), vault);
@@ -180,6 +191,14 @@ export async function authorizeQAction(
 /** Sends (or resends) a stored payload byte for byte. Used by "Send again" after a rejection or reload. */
 export async function sendOutbox(config: Config, qk: StoredQKey, item: OutboxItem, onStage: (e: TxStageEvent) => void): Promise<TransactionReceipt> {
   const journal = journalFor(qk);
+  // An earlier send may have landed after the app stopped waiting for it.
+  const landed = item.txHash ? await readClient().getTransactionReceipt({ hash: item.txHash }).catch(() => null) : null;
+  if (landed?.status === 'success') {
+    await journal.markConfirmed(item.leafIndex, landed.transactionHash);
+    await deleteOutbox(item.digest);
+    onStage({ stage: 'confirmed', hash: landed.transactionHash, receipt: landed });
+    return landed;
+  }
   const args = decodeArgs(item.args);
   const gas = item.functionName === 'spill' ? await spillGas(config, item.vault, args) : undefined;
   let receipt: TransactionReceipt;
@@ -216,14 +235,18 @@ async function spillGas(config: Config, vault: Address, args: unknown[]): Promis
   return (est * 3n) / 2n;
 }
 
-async function ensureChain(config: Config): Promise<Address> {
+async function ensureChain(config: Config, onStage: (e: TxStageEvent) => void): Promise<Address> {
+  const fail = (message: string) => {
+    onStage({ stage: 'failed', message });
+    return new TxFailedError(message);
+  };
   const acc = getAccount(config);
-  if (!acc.address) throw new TxFailedError('Connect a wallet to send this transaction.');
+  if (!acc.address) throw fail('Connect a wallet to send this transaction.');
   if (acc.chainId !== net().chain.id) {
     try {
       await switchChain(config, { chainId: net().chain.id });
     } catch {
-      throw new TxFailedError(`Switch to ${net().name} to continue.`);
+      throw fail(`Switch to ${net().name} to continue.`);
     }
   }
   return acc.address;
@@ -236,7 +259,7 @@ export async function sendContract(
   onStage: (e: TxStageEvent) => void,
   onHash?: (hash: Hex) => Promise<void>,
 ): Promise<TransactionReceipt> {
-  const account = await ensureChain(config);
+  const account = await ensureChain(config, onStage);
   onStage({ stage: 'wallet' });
   let hash: Hex;
   try {
@@ -252,7 +275,7 @@ export async function sendContract(
 }
 
 export async function sendEth(config: Config, to: Address, value: bigint, onStage: (e: TxStageEvent) => void): Promise<TransactionReceipt> {
-  const account = await ensureChain(config);
+  const account = await ensureChain(config, onStage);
   onStage({ stage: 'wallet' });
   let hash: Hex;
   try {
@@ -267,10 +290,21 @@ export async function sendEth(config: Config, to: Address, value: bigint, onStag
 
 async function waitFor(hash: Hex, onStage: (e: TxStageEvent) => void, onHash?: (hash: Hex) => Promise<void>): Promise<TransactionReceipt> {
   await onHash?.(hash);
+  return confirmTx(hash, onStage);
+}
+
+/** Waits for a sent transaction. Also used by "Check again" after `unconfirmed`. */
+export async function confirmTx(hash: Hex, onStage: (e: TxStageEvent) => void): Promise<TransactionReceipt> {
   onStage({ stage: 'submitted', hash });
-  const receipt = await readClient().waitForTransactionReceipt({ hash, timeout: 120_000 });
+  const receipt = await readClient()
+    .waitForTransactionReceipt({ hash, timeout: 120_000 })
+    .catch(() => null);
+  if (!receipt) {
+    onStage({ stage: 'unconfirmed', hash });
+    throw new TxUnconfirmedError(hash);
+  }
   if (receipt.status !== 'success') {
-    const msg = 'The transaction was included but reverted.';
+    const msg = 'The network processed the transaction, but the contract rejected it. Only the gas fee was spent.';
     onStage({ stage: 'failed', message: msg, hash });
     throw new TxFailedError(msg, hash);
   }
@@ -284,47 +318,3 @@ export const createVaultCall = (p: { root: Hex; pubSeed: Hex; backup: Address; c
   functionName: 'createVault',
   args: [p.root, p.pubSeed, p.backup, p.cancelAddr ?? '0x0000000000000000000000000000000000000000', p.defaultDrip, p.timekeepers],
 });
-
-// ---------- Error copy ----------
-
-const ERROR_COPY: Record<string, string> = {
-  Expired: 'The Q-Key signature expired before it landed. Authorize again; a new one-time key will be used.',
-  InvalidLeaf: 'The one-time key is not valid for this vault.',
-  ReservedLeaf: 'Only Spill, cancel, and root rotation may use the last 8 keys. Rotate the Q-Key root first.',
-  LeafAlreadyUsed: 'This one-time key was already used. Authorize again with a new key.',
-  InvalidSignature: 'The Q-Key signature does not match this vault. The vault may use a different Q-Key.',
-  NotPending: 'This request is no longer open.',
-  StaleEpoch: 'This request was closed by an Emergency Spill.',
-  DripEnded: 'This request can no longer be cancelled. The Drip has ended. Emergency Spill is still available.',
-  DripNotEnded: 'This request is not ready to execute yet.',
-  NotTimekeeper: 'The connected wallet is not a Timekeeper of this vault.',
-  AlreadyFlagged: 'This request has already been extended once.',
-  NotCancelAddress: 'The connected wallet is not the cancel-only address of this vault.',
-  ChangeAlreadyPending: 'A change of this kind is already pending.',
-  NoPendingChange: 'There is no pending change of this kind. It may have applied already.',
-  InsufficientBalance: 'The vault no longer holds enough of this asset.',
-  TransferFailed: 'The token refused the transfer. The request stays ready.',
-  InsufficientGas: 'Not enough gas was sent for Emergency Spill. Try again.',
-  EthCapExceeded: 'This deposit is above the beta cap.',
-  NotAllowed: 'This wallet is not on the beta allowlist.',
-  InvalidParams: 'The vault rejected these values.',
-};
-
-function isRejection(e: unknown): boolean {
-  return e instanceof BaseError && !!e.walk((x) => x instanceof UserRejectedRequestError);
-}
-
-export function explainError(e: unknown): string {
-  if (isRejection(e)) return 'You rejected the request in your wallet. Nothing was sent.';
-  if (e instanceof BaseError) {
-    const rev = e.walk((x) => x instanceof ContractFunctionRevertedError);
-    if (rev instanceof ContractFunctionRevertedError) {
-      const name = rev.data?.errorName;
-      if (name && ERROR_COPY[name]) return ERROR_COPY[name];
-      if (name) return `The vault rejected the transaction (${name}).`;
-    }
-    return e.shortMessage || e.message;
-  }
-  return e instanceof Error ? e.message : String(e);
-}
-

@@ -4,8 +4,9 @@ import { useEffect, useRef, useState } from 'react';
 import { useConfig } from 'wagmi';
 import type { Address, TransactionReceipt } from 'viem';
 import { LEAVES } from '@qeep/sdk';
-import { authorizeQAction, explainError, prepareQAction, TxFailedError, type PreparedQAction, type QIntent, type TxStageEvent } from '@/vault/actions';
+import { authorizeQAction, prepareQAction, TxFailedError, TxUnconfirmedError, type PreparedQAction, type QIntent, type TxStageEvent } from '@/vault/actions';
 import { LIVE_NETWORK } from '@/vault/chain';
+import { explainError, isNetworkError } from '@/vault/errors';
 import type { StoredQKey } from '@/vault/qkey-store';
 import { unlockQKey, UnlockError, useUnlocked } from '@/vault/session';
 import { TxProgress, useCanWrite } from './kit';
@@ -36,7 +37,7 @@ export function UnlockPanel({ qk, onUnlocked }: { qk: StoredQKey; onUnlocked?: (
       setPass('');
       onUnlocked?.();
     } catch (x) {
-      setErr(x instanceof UnlockError ? `${x.message}${x.retryInMs >= 2000 ? ` Wait ${Math.ceil(x.retryInMs / 1000)} seconds before the next try.` : ''}` : x instanceof Error ? x.message : String(x));
+      setErr(x instanceof UnlockError ? `${x.message}${x.retryInMs >= 2000 ? ` Wait ${Math.ceil(x.retryInMs / 1000)} seconds before the next try.` : ''}` : explainError(x));
     } finally {
       setBusy(false);
     }
@@ -126,7 +127,7 @@ export function AuthorizeDialog({
       try {
         out = await authorizeQAction(config, qk, vault, target, req.label, setEv);
       } catch (e) {
-        if (!retrySame || e instanceof TxFailedError) throw e;
+        if (!retrySame || e instanceof TxFailedError || e instanceof TxUnconfirmedError || isNetworkError(e)) throw e;
         // The chain moved on (nonce or epoch changed, or the signature expired): sign a new message with a new leaf.
         target = await prepareQAction(qk, vault, req.intent);
         setPrepared(target);
@@ -135,7 +136,7 @@ export function AuthorizeDialog({
       }
       onDone(out.receipt, out.leafIndex);
     } catch (e) {
-      if (!(e instanceof TxFailedError)) setEv({ stage: 'failed', message: explainError(e) });
+      if (!(e instanceof TxFailedError || e instanceof TxUnconfirmedError)) setEv({ stage: 'failed', message: explainError(e) });
     }
   }
 
@@ -204,9 +205,10 @@ export function AuthorizeDialog({
           )}
           <div className="dlg__foot">
             <button className="btn btn--quiet" type="button" onClick={onClose} disabled={running} autoFocus={req.danger}>
-              {ev?.stage === 'confirmed' ? 'Close' : req.danger ? 'Keep assets in vault' : 'Cancel'}
+              {ev?.stage === 'confirmed' || ev?.stage === 'unconfirmed' ? 'Close' : req.danger ? 'Keep assets in vault' : 'Cancel'}
             </button>
-            {ev?.stage !== 'confirmed' && (
+            {/* A sent action waits in "Waiting for confirmation", which looks for its receipt before sending again. */}
+            {ev?.stage !== 'confirmed' && ev?.stage !== 'unconfirmed' && (
               <button
                 className={'btn ' + (req.danger ? 'btn--danger' : 'btn--navy')}
                 type="button"

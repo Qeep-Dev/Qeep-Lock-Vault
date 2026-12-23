@@ -6,6 +6,7 @@
 import { decodeAbiParameters, erc20Abi, getAbiItem, getAddress, zeroAddress, type Address, type Hex } from 'viem';
 import { qVaultAbi, qVaultFactoryAbi, CHANGE_KIND_BY_ID } from '@qeep/abi';
 import { ChangeKind, LEAVES, encodeChangeData } from '@qeep/sdk';
+import { isNetworkError } from './errors';
 import { LIVE_NETWORK } from './chain';
 import { readClient } from './wagmi';
 
@@ -97,7 +98,8 @@ export async function assertQeepVault(address: Address): Promise<void> {
   let factory: Address;
   try {
     factory = await c.readContract({ address, abi: qVaultAbi, functionName: 'factory' });
-  } catch {
+  } catch (e) {
+    if (isNetworkError(e)) throw e;
     throw new NotQeepVaultError();
   }
   if (factory.toLowerCase() !== net().factory.toLowerCase()) throw new NotQeepVaultError();

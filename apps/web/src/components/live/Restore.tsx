@@ -6,6 +6,7 @@ import type { Address, Hex } from 'viem';
 import { LeafJournal, StaleKeyError, syncAfterRestore, viemVaultReader, type JournalState } from '@qeep/sdk';
 import { WrongPassphraseError, type QKeyBackupV1 } from '@qeep/sdk/storage';
 import { LIVE_NETWORK } from '@/vault/chain';
+import { UserError, explainError } from '@/vault/errors';
 import { journalFor } from '@/vault/actions';
 import { getQKey, idbJournalStore, putQKey, qkeyId, type StoredQKey } from '@/vault/qkey-store';
 import { findRotatedRoot, findVaultsByRoot } from '@/vault/reads';
@@ -33,7 +34,7 @@ function deriveInWorker(seed: Uint8Array, onProgress: (pct: number) => void): Pr
       }
       if (m.type === 'error') {
         w.terminate();
-        reject(new Error(m.message));
+        reject(new UserError('We couldn’t open this Q-Key on this device. Reload the page, then try again.'));
       }
     };
     w.postMessage({ seed: seed.slice() });
@@ -79,8 +80,9 @@ export function Restore() {
       try {
         file = JSON.parse(text);
       } catch {
-        throw new Error('This file is not a Q-Key backup.');
+        throw new UserError('This file is not a Q-Key backup.');
       }
+      if (!file || typeof file !== 'object') throw new UserError('This file is not a Q-Key backup.');
       const secret = await openBackup(file, pass);
       seed = secret.seed;
       setBusy('Deriving 1,024 one-time keys (0%)');
@@ -129,7 +131,7 @@ export function Restore() {
     } catch (x) {
       if (x instanceof WrongPassphraseError) setErr('The passphrase is wrong or the file is damaged.');
       else if (x instanceof StaleKeyError) setErr('This Q-Key is no longer the active key of its vault. The root was rotated; restore the newer Q-Key backup.');
-      else setErr(x instanceof Error ? x.message : String(x));
+      else setErr(explainError(x));
     } finally {
       seed?.fill(0);
       setBusy('');

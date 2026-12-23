@@ -305,3 +305,37 @@ html[data-splash="leaving"] .launch__in{opacity:0;transform:scale(1.12)}
   .launch *{animation:none!important}
   html[data-splash="leaving"] .launch__door{transform:none;opacity:0;transition:opacity .2s}
 }
+
+/* A vault that could not be read (XS-07) */
+.rpcerr{display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;max-width:680px}
+.rpcerr__i{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--amber-soft);color:var(--navy)}
+.rpcerr__act{margin-top:16px}
+
+/* Dropdown (components/live/Select.tsx) */
+.sel{position:relative}
+.sel.is-open{z-index:35}
+.sel__btn{display:flex;align-items:center;gap:12px;text-align:left;cursor:pointer}
+.sel__btn[disabled]{cursor:not-allowed;background:rgba(16,29,50,.04);color:var(--ink-3)}
+.sel.is-open .sel__btn{border-color:var(--navy)}
+.sel__t{display:grid;flex:1;min-width:0}
+.sel__t b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sel__t small{font-size:.8125rem;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.sel__chev{flex:none;width:20px;height:20px;color:var(--ink-2);transition:transform .2s var(--ease)}
+.sel.is-open .sel__chev{transform:rotate(180deg)}
+.sel .tlogo,.sel .asset__mark{flex:none;width:32px;height:32px;font-size:.5625rem}
+.sel__list{position:absolute;left:0;right:0;top:calc(100% + 6px);margin:0;padding:6px;list-style:none;overflow-y:auto;overscroll-behavior:contain;background:var(--paper);border:1px solid var(--line-2);border-radius:14px;box-shadow:0 22px 44px -20px rgba(8,14,26,.45);animation:sel-in .16s var(--ease)}
+.sel--up .sel__list{top:auto;bottom:calc(100% + 6px)}
+.sel__list li{display:flex;align-items:center;gap:12px;min-height:46px;padding:8px 12px;border-radius:10px;cursor:pointer}
+.sel__list li.is-active{background:var(--amber-soft)}
+.sel__list li[aria-selected="true"] b{font-weight:700}
+.sel__check{flex:none;width:20px;height:20px;color:var(--navy);stroke-width:2.4}
+.sel+.btn,.sel+div{margin-top:8px}
+@keyframes sel-in{from{opacity:0;transform:translateY(-4px)}}
+@media (prefers-reduced-motion:reduce){.sel__list{animation:none}.sel__chev{transition:none}}
+
+/* Withdrawal history rows and status badges in the live app: the same colors as the event icons */
+.feed__t{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px}
+.feed__t .tag{height:22px;padding:0 8px;font-size:.75rem}
+.feed__end b.is-off{font-weight:500;color:var(--ink-2)}
+.live-app .tag--executed{background:#DCF1E4;border-color:#9AD2B1;color:var(--navy)}
+.live-app .tag--cancelled{background:#FBE4E0;border-color:#F0B2A8;color:var(--navy)}

@@ -100,7 +100,7 @@ export function NewQKey({
         w.terminate();
       }
       if (m.type === 'error') {
-        setGenError(m.message);
+        setGenError('We couldn’t create a Q-Key on this device. Reload the page, then try again.');
         w.terminate();
       }
     };

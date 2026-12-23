@@ -237,7 +237,7 @@ Each flow names the actor, prerequisites, expected UI, chain state, failure hand
 | XS-04 | Pending confirmation | Busy button with a verb ("Signing with Q-Key…", "Executing…"), then a "Submitted" toast with hash and explorer link, then a success toast | Status is stored in the journal for reloads |
 | XS-05 | Q-Key locked or missing on the device | Q-Key actions show "Unlock Q-Key" or "This device has no Q-Key for this vault. Restore from backup." **(new)** | Non-Q-Key actions (execute, cancel-only, flag) stay available |
 | XS-06 | Offline | Banner "Offline" **(new)**, last data marked stale, all write actions disabled | The service worker only serves the shell |
-| XS-07 | RPC failure | Per-card error state with "Try again" **(new)** | No signing with stale data |
+| XS-07 | RPC failure | Per-card error state in plain words with "Try again" **(new)**: "We can’t reach the network right now", "The network is busy", or "No vault at this address". Library text (URLs, request bodies, versions) is never shown (`apps/web/src/vault/errors.ts`) | No signing with stale data. A transaction that was sent but whose result is unknown shows "Sent, not confirmed yet", never "failed"; "Check again" looks for the receipt and sends nothing |
 
 ## 7. Request state machine
 

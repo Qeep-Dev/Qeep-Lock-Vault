@@ -92,7 +92,8 @@ Main scale (all `clamp`, negative letter-spacing for display):
 | Vault summary | `.vsum` | Navy panel: status, actions, mascot art in an amber circle, 4 facts + key meter |
 | Asset | `.asset` | Marks: ETH navy, ERC-20 ivory + navy border, Stock amber |
 | Activity | `.act` | Type icon, text, relative time |
-| Live event icon | `.tone--wait`, `.tone--ok`, `.tone--bad` | Activity, bell, and toast. Yellow `--amber`: requested, extended, queued. Green `#67C08B`: received, executed, applied. Red `#EE8375`: cancelled or failed. Navy icon on all three; the title always states the status too |
+| Live event icon | `.tone--wait`, `.tone--ok`, `.tone--bad` | Activity, bell, and toast. Yellow `--amber`: requested, extended, queued. Green `#67C08B`: received, executed, applied. Red `#EE8375`: cancelled or failed. Navy icon on all three; the title always states the status too. Withdrawal badges in the live app follow the same colors in soft tints; "Ready to execute" stays navy |
+| Live dropdown | `.sel` (`components/live/Select.tsx`) | Replaces the browser's own list in the live app. Token logo and balance where useful, amber highlight, check on the current value; opens upward when there is no room. Arrow keys, Home, End, typing, Enter, Tab, Escape |
 | Form | `.field`, `.field__label`, `.field__help`, `.field__error[role=alert]`, `.input`, `.input--addr`, `.input-wrap` (symbol suffix), `.input-row` | `aria-invalid` turns the border red |
 | Choice | `.choices` (`--2`, `--3`), `.choice` | `.is-on` navy border; `.is-off` disabled; native radio inside |
 | Amount chips | `.chips > .chip` | — |
