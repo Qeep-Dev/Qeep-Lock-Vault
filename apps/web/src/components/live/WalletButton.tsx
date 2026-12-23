@@ -175,7 +175,7 @@ export function WalletButton() {
       setOpen(false);
     } catch (e) {
       setBusy(null);
-      setErr(isRejection(e) ? 'You rejected the connection in your wallet.' : `${label(c)} could not connect. ${(e as BaseError)?.shortMessage ?? ''}`.trim());
+      setErr(isRejection(e) ? 'You rejected the connection in your wallet.' : `${label(c)} could not connect. Try again, or choose another wallet.`);
     }
   }
 

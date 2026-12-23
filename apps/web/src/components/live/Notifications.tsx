@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import { zeroAddress, type Address } from 'viem';
 import type { AssetBalance } from '@/vault/reads';
 import { parseAmount } from './kit';
+import { Select } from './Select';
+import { TokenLogo } from './TokenLogo';
 import { LIVE_NETWORK } from '@/vault/chain';
 
 /*
@@ -82,7 +84,7 @@ export function Notifications({ vault, assets }: { vault: Address; assets: Asset
       localStorage.setItem(keyFor(vault), JSON.stringify(c));
       setSaved(c);
     } catch {
-      setErr('The network did not answer. Try again.');
+      setErr('We can’t reach the notification service. Check your internet connection, then try again.');
     } finally {
       setBusy(false);
     }
@@ -141,13 +143,7 @@ export function Notifications({ vault, assets }: { vault: Address; assets: Asset
                 <label className="field__label" htmlFor="ruleAsset">
                   Asset
                 </label>
-                <select className="input" id="ruleAsset" value={bigAsset} onChange={(e) => setBigAsset(e.target.value as Address)}>
-                  {assets.map((a) => (
-                    <option key={a.asset} value={a.asset}>
-                      {a.symbol}
-                    </option>
-                  ))}
-                </select>
+                <Select id="ruleAsset" value={bigAsset} onChange={setBigAsset} options={assets.map((a) => ({ value: a.asset, label: a.symbol, icon: <TokenLogo asset={a.asset} symbol={a.symbol} /> }))} />
               </div>
               <div className="field">
                 <label className="field__label" htmlFor="ruleAmount">

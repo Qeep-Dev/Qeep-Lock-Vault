@@ -15,6 +15,7 @@
 import type { Address, Hex } from 'viem';
 import type { JournalState, JournalStore } from '@qeep/sdk';
 import type { QKeyBackupV1 } from '@qeep/sdk/storage';
+import { UserError } from './errors';
 
 /** `rotating`: created for a root change that has not applied yet (UF-16). `archived`: replaced by a rotation. */
 export type QKeyStatus = 'not-deployed' | 'deploying' | 'deployed' | 'rotating' | 'archived';
@@ -91,7 +92,7 @@ export const putQKey = (k: StoredQKey): Promise<IDBValidKey> => run('qkeys', 're
 
 export async function updateQKey(id: string, fn: (k: StoredQKey) => void): Promise<StoredQKey> {
   const k = await getQKey(id);
-  if (!k) throw new Error('This Q-Key is not stored on this device');
+  if (!k) throw new UserError('This Q-Key is not stored on this device. Restore it from your Q-Key backup.');
   fn(k);
   await putQKey(k);
   return k;

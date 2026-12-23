@@ -14,13 +14,25 @@ Record the live app on Robinhood Chain Testnet at 1280×900 with a fresh vault, 
 | 1:02–1:10 | Security, "Emergency Spill…", confirm, assets at the backup address | "In an emergency, Spill sends every listed asset to the backup address you set in advance." |
 | 1:10–1:15 | Landing page with the testnet label | "QEEP. Testnet only. Not audited yet." |
 
+## Recording order
+
+One new vault covers every shot with a single one-hour wait. The table above is the order in the finished video.
+
+1. Create the vault with a 1-hour default Drip, a name such as "Demo vault", and a second test address as the backup address.
+2. Deposit 0.002 ETH from the test wallet.
+3. In Security, connect Telegram.
+4. Request 0.0005 ETH (withdrawal #1). Record the authorize dialog, the countdown, and the Telegram message. Do not cancel it.
+5. Request 0.0003 ETH (withdrawal #2), then cancel it with the Q-Key.
+6. After one hour, execute withdrawal #1.
+7. Run Emergency Spill last, because it empties the vault and closes open requests. Then show the backup address in the explorer.
+
 ## Before recording
 
 - The indexer is fresh (no sync banner) and Telegram is connected for the vault.
-- One request is already past its Drip for the 0:54 shot.
+- The computer's time zone is UTC and its language is English, so the times in the app match the Telegram messages.
 - The browser has no bookmarks bar, other tabs, or notifications on screen, and the clock is out of frame.
 
 ## Before publishing
 
 - Check every caption against the permitted and prohibited claims in the brief.
-- Remove metadata from the exported file.
+- Remove metadata from the exported file: `ffmpeg -i input.mov -map_metadata -1 -c copy output.mov`.

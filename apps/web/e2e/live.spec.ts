@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { encodeAbiParameters, encodeFunctionData, pad, parseAbi, type Hex } from 'viem';
@@ -248,6 +249,21 @@ test('create a vault, deposit, request, cancel, execute, spill, then restore on 
   const withdraw = async (amount: string) => {
     await page.locator('#wTo').fill(dest);
     await page.locator('#wAmt').fill(amount);
+    if (amount === '0.25') {
+      for (const vp of [{ name: 'mobile', width: 390, height: 844 }, { name: 'desktop', width: 1280, height: 900 }]) {
+        await page.setViewportSize(vp);
+        for (const id of ['wAsset', 'wDelay']) {
+          await page.locator(`#${id}`).click();
+          const list = page.locator(`#${id}-list`);
+          await expect(list).toBeInViewport({ ratio: 1 });
+          await list.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished))); // colors are half transparent until then
+          expect((await new AxeBuilder({ page }).include('.sel.is-open').analyze()).violations).toEqual([]);
+          await page.screenshot({ path: `test-results/live-select-${id}-${vp.name}.png` });
+          await page.keyboard.press('Escape');
+          await expect(list).toHaveCount(0);
+        }
+      }
+    }
     await page.getByRole('button', { name: 'Review and authorize' }).click();
     const dlg = page.locator('dialog[open]');
     await expect(dlg.getByText(/One-time key \d+ of 1,024/)).toBeVisible({ timeout: 30_000 });
@@ -278,7 +294,8 @@ test('create a vault, deposit, request, cancel, execute, spill, then restore on 
   await tk.getByTestId('connect-wallet').click();
   await tk.getByRole('button', { name: 'Browser wallet' }).first().click();
   await tk.getByTestId('req-2').getByRole('link', { name: 'All actions' }).click();
-  await tk.getByTestId('req-2').getByLabel('Extend by').selectOption({ label: '2 hours' });
+  await tk.getByTestId('req-2').getByLabel('Extend by').click();
+  await tk.getByRole('option', { name: '2 hours' }).click();
   await tk.setViewportSize({ width: 390, height: 844 });
   await tk.getByTestId('req-2').screenshot({ path: 'test-results/live-extend-mobile.png' });
   await tk.getByTestId('req-2').getByRole('button', { name: 'Extend delay by 2 hours' }).click();
@@ -294,6 +311,15 @@ test('create a vault, deposit, request, cancel, execute, spill, then restore on 
   await expect(page.getByTestId('req-2')).toContainText('Ready to execute', { timeout: 30_000 });
   await page.getByTestId('req-2').getByRole('button', { name: 'Execute withdrawal' }).click();
   await expect(page.getByTestId('req-2')).toContainText('Executed', { timeout: 60_000 });
+  // Closed requests are rows with a status badge; time and link need the event, which arrives with the toast.
+  const history = page.getByTestId('history');
+  await expect(history.getByTestId('req-2').locator('time')).toBeVisible({ timeout: 30_000 });
+  await expect(history.getByTestId('req-1').getByRole('link', { name: 'Withdrawal #1' })).toHaveAttribute('href', /withdrawals\/1$/);
+  expect((await new AxeBuilder({ page }).include('[data-testid="history"]').analyze()).violations).toEqual([]);
+  await history.screenshot({ path: 'test-results/live-history-desktop.png' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await history.screenshot({ path: 'test-results/live-history-mobile.png' });
+  await page.setViewportSize({ width: 1280, height: 900 });
   await expect(toast('execute')).toContainText(/Withdrawal executed #2.*0\.1 ETH sent to/, { timeout: 10_000 });
   const destBal = BigInt(await rpc<string>('eth_getBalance', [dest, 'latest']));
   expect(destBal).toBeGreaterThan(10000n * 10n ** 18n); // anvil default 10,000 ETH + 0.1
@@ -452,7 +478,22 @@ test('create a vault, deposit, request, cancel, execute, spill, then restore on 
   await p2.waitForURL(/\/security$/);
   const nt = p2.getByTestId('notifications');
   await nt.getByText('Requests above an amount').click();
-  await nt.getByLabel('Asset').selectOption({ label: 'ETH' });
+  // The dropdown works from the keyboard and offers both assets.
+  const pick = nt.getByLabel('Asset');
+  await pick.focus();
+  await p2.keyboard.press('ArrowDown');
+  await expect(p2.getByRole('option')).toHaveCount(2);
+  await p2.screenshot({ path: 'test-results/live-select.png' });
+  await p2.keyboard.press('End');
+  await p2.keyboard.press('Escape');
+  await expect(p2.getByRole('listbox')).toHaveCount(0);
+  await expect(pick).toContainText('ETH');
+  await p2.keyboard.press('t');
+  await p2.keyboard.press('Enter');
+  await expect(pick).toContainText('TEST');
+  await pick.click();
+  await p2.getByRole('option', { name: 'ETH' }).click();
+  await expect(pick).toContainText('ETH');
   await nt.getByLabel('Notify above').fill('0.5');
   await nt.screenshot({ path: 'test-results/live-rules.png' });
   await nt.getByRole('button', { name: /Telegram/ }).first().click();

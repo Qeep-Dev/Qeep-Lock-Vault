@@ -7,6 +7,7 @@ import { useSyncExternalStore } from 'react';
 import { bytesToHex } from 'viem';
 import { derivePubSeed, treeFromLeaves, type QKeyTree } from '@qeep/sdk';
 import { WrongPassphraseError } from '@qeep/sdk/storage';
+import { UserError } from './errors';
 import { openBackup } from './passphrase';
 import type { StoredQKey } from './qkey-store';
 
@@ -82,7 +83,7 @@ export async function unlockQKey(k: StoredQKey, passphrase: string): Promise<voi
   }
   if (bytesToHex(derivePubSeed(seed)).toLowerCase() !== k.pubSeed.toLowerCase()) {
     seed.fill(0);
-    throw new Error('The stored Q-Key is damaged. Restore it from your Q-Key backup.');
+    throw new UserError('The stored Q-Key is damaged. Restore it from your Q-Key backup.');
   }
   failures.delete(k.id);
   unlocked.set(k.id, { seed, tree: treeFromLeaves(k.pubSeed, k.leaves) });

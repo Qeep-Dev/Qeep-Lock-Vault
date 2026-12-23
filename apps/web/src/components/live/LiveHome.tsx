@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { LIVE_NETWORK } from '@/vault/chain';
 import { listQKeys, type StoredQKey } from '@/vault/qkey-store';
-import { assertQeepVault, NotQeepVaultError } from '@/vault/reads';
+import { explainError } from '@/vault/errors';
+import { assertQeepVault } from '@/vault/reads';
 import { APPROVED } from './copy';
 import { NetworkBanners, checkAddress, short } from './kit';
 import { Loader } from './Loader';
@@ -18,7 +19,7 @@ export function LiveHome() {
   const router = useRouter();
   const online = useOnline();
   const [keys, setKeys] = useState<StoredQKey[] | null>(null);
-  const [storeError, setStoreError] = useState<string | null>(null);
+  const [storeError, setStoreError] = useState(false);
   const [addr, setAddr] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -26,7 +27,7 @@ export function LiveHome() {
   useEffect(() => {
     listQKeys()
       .then((all) => setKeys(all.filter((k) => k.chainId === LIVE_NETWORK?.chain.id)))
-      .catch((e) => setStoreError(e instanceof Error ? e.message : String(e)));
+      .catch(() => setStoreError(true));
   }, []);
 
   async function onOpen(e: React.FormEvent) {
@@ -39,7 +40,7 @@ export function LiveHome() {
       await assertQeepVault(a);
       router.push(vaultHref(a));
     } catch (x) {
-      setErr(x instanceof NotQeepVaultError ? x.message : 'The network did not answer. Try again.');
+      setErr(explainError(x));
     } finally {
       setBusy(false);
     }
@@ -67,7 +68,7 @@ export function LiveHome() {
           Open a vault on this device
         </h2>
         <p className="card__sub">Vaults whose Q-Key is stored on this device appear here. {APPROVED.oneDevice}</p>
-        {storeError && <p className="field__error">This browser cannot store a Q-Key: {storeError}</p>}
+        {storeError && <p className="field__error">This browser is blocking storage, so it cannot keep a Q-Key. Leave private browsing or allow site storage, then reload the page.</p>}
         {!keys && !storeError && <Loader size="card" title="Looking for vaults on this device" />}
         {keys && !vaults.length && !drafts.length && <p className="muted">No vaults on this device.</p>}
         {vaults.length > 0 && (
