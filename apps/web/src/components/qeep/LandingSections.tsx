@@ -1456,7 +1456,7 @@ export function Roadmap() {
                 Review, then mainnet beta
               </h3>
               <p>
-                External audit and fixes first. Then a beta with a cap on value per vault, and a bug bounty.
+                {ENV_COPY ? ENV_COPY.roadmapReview : 'External audit and fixes first. Then a beta with a cap on value per vault, and a bug bounty.'}
               </p>
             </li>
           </ol>

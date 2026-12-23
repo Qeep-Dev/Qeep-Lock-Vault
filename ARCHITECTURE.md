@@ -366,7 +366,7 @@ Configuration variables. Frontend (P1): `NEXT_PUBLIC_QEEP_ENV` (`dev` \| `demo` 
 | `/` | index, canonical to the production domain | Static (SSG) | CDN, revalidated per deployment |
 | `/how-it-works` | index | Static | CDN |
 | `/demo/*` | `noindex, nofollow` | Static + client | CDN for the shell |
-| `/app/*` | `noindex, nofollow` | Static shell + client | The shell may be cached; data never |
+| `/app/*` | `noindex, nofollow` | Dynamic shell (CSP nonce) + client | Never cached |
 | `/api/v1/*` | `X-Robots-Tag: noindex` | Dynamic | see section 9 |
 | `/robots.txt` | Production: allow `/`, `/how-it-works`, disallow `/app`, `/demo`, `/api`; non-production: disallow all | Dynamic per environment | — |
 | `/sitemap.xml` | Only `/` and `/how-it-works` | Static | — |
@@ -374,7 +374,12 @@ Configuration variables. Frontend (P1): `NEXT_PUBLIC_QEEP_ENV` (`dev` \| `demo` 
 
 **Cache boundaries:** hashed assets are `immutable`; the service worker only caches the shell (DESIGN_SYSTEM.md section 14); RPC responses, vault API responses, preflight data, digests, and signatures are never cached in a CDN, the service worker, or `localStorage`. Q-Key material lives only in encrypted IndexedDB.
 
-**Headers:** CSP `default-src 'self'`, `script-src 'self' 'wasm-unsafe-eval'`, `connect-src 'self'` + RPC/explorer origins per environment, `frame-ancestors 'none'`; `Referrer-Policy: strict-origin-when-cross-origin`; a minimal `Permissions-Policy`; HSTS in production.
+**Headers:** two Content-Security-Policies, both in `apps/web/src/config/csp.ts`:
+- `/app/*` (opens the Q-Key): strict, built per request in `src/proxy.ts`. `script-src 'self'`, a nonce per request, hashes of the two inline scripts in `src/config/inlineScripts.ts`, and `'wasm-unsafe-eval'` for Argon2id. `connect-src` allows this origin, the RPC, the explorer, and the WalletConnect relay when a project ID is set; the WalletConnect telemetry host is blocked on purpose. These routes render per request, because a prerendered page cannot carry a nonce.
+- Every other route is static HTML: `script-src 'self' 'unsafe-inline'`, because Next.js inlines page data without a nonce. Scripts still load only from this origin. Links between the two groups are full page loads, so the app never runs under the static policy.
+- Both: `default-src 'self'`, `frame-ancestors 'none'`, `object-src 'none'`. A new outside host (RPC provider, token icon source, wallet service) must be added there or the browser blocks it.
+
+Also `Referrer-Policy: strict-origin-when-cross-origin`; a minimal `Permissions-Policy`; HSTS in production (sent by Vercel).
 
 ## 14. Test plan and evidence
 

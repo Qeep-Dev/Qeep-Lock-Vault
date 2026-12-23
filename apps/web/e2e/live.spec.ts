@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { encodeAbiParameters, encodeFunctionData, pad, parseAbi, type Hex } from 'viem';
+import { backUpQKey, cfg, injectWallet, noCspViolations, rpc } from './live-helpers';
 
 /*
  * Live app end-to-end on local anvil (AC-26, AC-30, UF-04, UF-05, UF-07, UF-08, UF-10, UF-12, UF-13, UF-14, UF-16, UF-17,
@@ -12,43 +13,6 @@ import { encodeAbiParameters, encodeFunctionData, pad, parseAbi, type Hex } from
  * anvil's unlocked test account, so no private key exists anywhere in the test. The Q-Key is real: generated,
  * backed up, encrypted, and used for WOTS+ signatures in the browser.
  */
-const cfg = () => JSON.parse(readFileSync('test-results/live-e2e.json', 'utf8')) as { rpc: string; factory: string };
-
-async function rpc<T>(method: string, params: unknown[] = []): Promise<T> {
-  const res = await fetch(cfg().rpc, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
-  const j = (await res.json()) as { result: T; error?: { message: string } };
-  if (j.error) throw new Error(j.error.message);
-  return j.result;
-}
-
-async function injectWallet(page: Page, account: string) {
-  await page.addInitScript(
-    ({ rpcUrl, account }) => {
-      let id = 0;
-      const send = async (method: string, params: unknown[] = []) => {
-        if (method === 'eth_requestAccounts' || method === 'eth_accounts') return [account];
-        if (method === 'eth_chainId') return '0x7a69';
-        if (method === 'net_version') return '31337';
-        if (method === 'wallet_switchEthereumChain' || method === 'wallet_addEthereumChain') return null;
-        if (method === 'wallet_requestPermissions' || method === 'wallet_getPermissions') return [{ parentCapability: 'eth_accounts' }];
-        const res = await fetch(rpcUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }) });
-        const j = await res.json();
-        if (j.error) throw Object.assign(new Error(j.error.message), { code: j.error.code, data: j.error.data });
-        return j.result;
-      };
-      const listeners: Record<string, ((...a: unknown[]) => void)[]> = {};
-      (window as unknown as { ethereum: unknown }).ethereum = {
-        isMetaMask: false,
-        request: ({ method, params }: { method: string; params?: unknown[] }) => send(method, params ?? []),
-        on: (ev: string, fn: (...a: unknown[]) => void) => ((listeners[ev] ??= []).push(fn), undefined),
-        removeListener: (ev: string, fn: (...a: unknown[]) => void) => {
-          listeners[ev] = (listeners[ev] ?? []).filter((f) => f !== fn);
-        },
-      };
-    },
-    { rpcUrl: cfg().rpc, account },
-  );
-}
 
 /** Records, in the page, when the first balance and each toast change, to measure how far apart they appear. */
 async function watchSync(page: Page) {
@@ -83,25 +47,7 @@ async function expectSynced(page: Page, kind: string) {
 }
 
 let PASS = '';
-
-/** Creates and backs up a Q-Key with the generated passphrase; the caller has already opened step 1. */
-async function backUpQKey(page: Page, button = 'Download Q-Key backup'): Promise<{ file: string; pass: string }> {
-  await expect(page.getByText('Root ready.')).toBeVisible({ timeout: 180_000 });
-  await page.getByRole('button', { name: 'Continue to backup' }).click();
-  // Generated passphrase (default): 7 words, saved by the user before the backup can be downloaded.
-  const words = await page.getByTestId('generated-passphrase').locator('li').allInnerTexts();
-  const pass = words.map((w) => w.trim()).join(' ');
-  expect(words).toHaveLength(7);
-  await expect(page.getByRole('button', { name: button })).toBeDisabled();
-  await page.getByText('I saved this passphrase in a safe place').click();
-  const dl = page.waitForEvent('download');
-  await page.getByRole('button', { name: button }).click();
-  const file = await (await dl).path();
-  await page.locator('#bf').setInputFiles(file);
-  await page.locator('#pp3').fill(pass);
-  await page.getByRole('button', { name: 'Confirm backup' }).click();
-  return { file, pass };
-}
+test.afterEach(noCspViolations);
 
 test('create a vault, deposit, request, cancel, execute, spill, then restore on a new device', async ({ page, browser }) => {
   test.setTimeout(600_000);

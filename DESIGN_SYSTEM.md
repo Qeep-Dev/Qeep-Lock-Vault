@@ -215,7 +215,7 @@ The Mainnet beta (Pre-Token) column is **deferred** (Phase 3 step 3.6, CLAUDE.md
 | Authorization button | "Authorize with demo Q-Key" | "Authorize with Q-Key" | "Authorize with Q-Key" |
 | Durations | Demo seconds with the text "simulated in N seconds" | Real durations | Real durations |
 | Landing roadmap | "Now: Design prototype" | "Now" on M2 | "Now" on M3 |
-| "QEEP is not" | "Released. This is a design prototype…" | Replaced: "Audited. The testnet contracts have not had an external review yet." **(new)** | Replaced: "Unlimited. Beta vaults have a value cap…" **(new)** |
+| "QEEP is not" | "Released. This is a design prototype…" | Replaced: "Audited. The testnet contracts have not had an external review." **(new)** | Replaced: "Unlimited. Beta vaults have a value cap…" **(new)** |
 | Footer base | "QEEP design prototype, 2026. Fictional data, no wallet connection, no real transactions." | Testnet copy **(new)** | Beta copy **(new)** |
 | Launch App | `/demo/overview` | `/app` | `/app` |
 | Indexing | Global `noindex` when hosted separately | Global `noindex` | Landing indexed |

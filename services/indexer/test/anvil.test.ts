@@ -186,4 +186,76 @@ describe.skipIf(!ANVIL)('anvil end-to-end: contracts → RPC source → indexer'
       await h.close();
     }
   });
+
+  it('after a reorg on anvil the read model equals a from-scratch index of the new chain (AC-36)', async () => {
+    const [deployer, creator, backup, cancelAddr, tk, dest] = accounts;
+    const mine = (n: number) => pub.request({ method: 'anvil_mine' as never, params: [`0x${n.toString(16)}`] as never });
+    const done = async (hash: Hex) => {
+      const r = await pub.waitForTransactionReceipt({ hash });
+      expect(r.status).toBe('success');
+      return r;
+    };
+    const w = (from: Address) => ({ account: from, chain: foundry });
+    const dep = await done(await wallet(deployer).deployContract({ abi: qVaultFactoryAbi, bytecode: qVaultFactoryBytecode as Hex, args: [deployer, []], ...w(deployer) }));
+    const factory = dep.contractAddress!;
+    const cRec = await done(
+      await wallet(creator).writeContract({ address: factory, abi: qVaultFactoryAbi, functionName: 'createVault', args: [tree.root, tree.pubSeed, backup, cancelAddr, 3600n, [tk]], ...w(creator) }),
+    );
+    const vault = parseEventLogs({ abi: qVaultFactoryAbi, logs: cRec.logs, eventName: 'VaultCreated' })[0].args.vault as Address;
+    const reader: ChainReader = viemVaultReader(pub, vault);
+    const deposit = async (v: bigint) => done(await wallet(creator).sendTransaction({ to: vault, value: v, ...w(creator) }));
+    // Each branch signs with its own journal: the leaf used on the dropped branch is unused on the new one.
+    const request = async (amount: bigint) => {
+      const st = await reader.state();
+      const { qsig: q } = await signAction(seed, tree, new LeafJournal(memoryStore(LeafJournal.initial(tree.root, 0n))), reader, requestAction(st, { asset: ETH, to: dest, amount, delay: 3600n }, st.timestamp + 3600n));
+      const sig = { leafIndex: q.leafIndex, sig: q.sig, proof: q.proof, validUntil: q.validUntil };
+      await done(await wallet(creator).writeContract({ address: vault, abi: qVaultAbi, functionName: 'requestWithdraw', args: [ETH, dest, amount, 3600n, sig] as never, ...w(creator) }));
+    };
+    const indexer = async (h: DbHandle) =>
+      new Indexer(h, await RpcChainSource.connect(URL, 31337, { maxLogRange: 1000 }), {
+        chainId: 31337,
+        factory: factory.toLowerCase() as Hex,
+        startBlock: Number(dep.blockNumber),
+        confirmation: 'head', // as on 46630 (DR-27)
+        fallbackDepth: 0,
+      });
+    const model = (h: DbHandle) =>
+      withTx(
+        h,
+        async (tx) => ({
+          vaults: await tx.select().from(tables.vault),
+          requests: await tx.select().from(tables.withdrawalRequest).orderBy(asc(tables.withdrawalRequest.requestId)),
+          events: (await tx.select().from(tables.vaultEvent).where(eq(tables.vaultEvent.removed, false)).orderBy(asc(tables.vaultEvent.blockNumber), asc(tables.vaultEvent.logIndex))).map(({ seq: _s, ...e }) => e),
+        }),
+        { readOnly: true },
+      );
+
+    await deposit(parseEther('5'));
+    const fork = await pub.request({ method: 'evm_snapshot' as never, params: [] as never });
+    const live = await createTestDb();
+    const scratch = await createTestDb();
+    try {
+      await request(parseEther('1'));
+      await deposit(parseEther('3'));
+      const ix = await indexer(live);
+      await ix.runUntilIdle();
+      const dropped = await model(live);
+      expect(dropped.requests.map((r) => [r.amount, r.status])).toEqual([[parseEther('1').toString(), 'pending']]);
+
+      // The chain drops those blocks and continues differently, two blocks longer.
+      expect(await pub.request({ method: 'evm_revert' as never, params: [fork] as never })).toBe(true);
+      await request(parseEther('2'));
+      await done(await wallet(cancelAddr).writeContract({ address: vault, abi: qVaultAbi, functionName: 'cancelByAddress', args: [1n], ...w(cancelAddr) }));
+      await mine(2);
+      await ix.runUntilIdle();
+      const after = await model(live);
+      expect(after.requests.map((r) => [r.amount, r.status])).toEqual([[parseEther('2').toString(), 'cancelled']]);
+
+      await (await indexer(scratch)).runUntilIdle();
+      expect(after).toEqual(await model(scratch));
+    } finally {
+      await live.close();
+      await scratch.close();
+    }
+  });
 });
