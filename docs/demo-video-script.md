@@ -1,5 +1,7 @@
 # Demo video script (testnet, about 75 seconds)
 
+**Deferred (Product Owner, December 23, 2026):** the video is recorded after the mainnet launch. This script describes the testnet; revise the network, the amounts, and the last caption before recording.
+
 Record the live app on Robinhood Chain Testnet at 1280×900 with a fresh vault, dust amounts, and test wallets. Never show a passphrase, a Q-Key backup file, or a personal wallet. Use a vault with a 1-hour default Drip and cut the wait.
 
 | Time | On screen | Caption or voice-over |

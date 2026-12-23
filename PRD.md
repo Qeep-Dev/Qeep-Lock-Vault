@@ -72,7 +72,7 @@ The assets covered by Spill are the assets in the vault registry (DR-14). Other 
 
 ## 6. MVP boundaries
 
-**Included:** the features in section 5; testnet 46630, then a capped mainnet beta on 4663; a "how it works" page; technical documentation; a gas table; a demo video for X.
+**Included:** the features in section 5; testnet 46630, then a capped mainnet beta on 4663; a "how it works" page; technical documentation; a gas table; a demo video for X (deferred until after the mainnet launch, DR-71).
 
 **Outside the MVP:** the QEEP token, protocol fees, a Timekeeper marketplace, NFT support, a production relayer (DR-60), social recovery (DR-66), multiple signing devices (DR-17), price oracles, i18n (DR-64), native apps.
 
@@ -325,18 +325,18 @@ Evidence is stored in the repository unless stated otherwise. The paths below ar
 | EV-22 | Spill test while a Backup address change is pending |
 | EV-23 | `effectiveAt` boundary, one-pending-per-kind, and change cancellation tests |
 | EV-24 | Registry tests (add, limit of 16, removal through the delay) |
-| EV-25 | Wrong network and RPC failure E2E |
-| EV-26 | Transaction lifecycle and wallet rejection E2E |
+| EV-25 | Wrong network and RPC failure E2E. `apps/web/e2e/guards.live.spec.ts` (writes disabled and switch prompt on the wrong network; no signing while the RPC is down), `apps/web/e2e/launch.spec.ts` (XS-07 messages) |
+| EV-26 | Transaction lifecycle and wallet rejection E2E. `apps/web/e2e/guards.live.spec.ts` (after a wallet rejection, "Send again" sends the identical payload with the same one-time key), `apps/web/e2e/live.spec.ts` |
 | EV-27 | Playwright visual snapshots vs prototype reference screenshots (per-snapshot ratios and critical UI checks in `parity.json`) + demo E2E |
 | EV-28 | Per-environment E2E (configuration flags) + copy checklist |
 | EV-29 | axe report per route + computed-contrast report (`contrast.json`) at 390/768/1280/1440 px + keyboard E2E + reduced motion E2E |
-| EV-30 | E2E with a test wallet per role |
-| EV-31 | E2E with the indexer stopped. P2 part (API status): `apps/web/src/server/handlers.test.ts` (fresh, stale by lag and by silent indexer, unknown, 503) |
+| EV-30 | E2E with a test wallet per role. `apps/web/e2e/live.spec.ts` (owner, Timekeeper, cancel-only) |
+| EV-31 | E2E with the indexer stopped. P2 part (API status): `apps/web/src/server/handlers.test.ts` (fresh, stale by lag and by silent indexer, unknown, 503). P3 part (UI): `apps/web/e2e/guards.live.spec.ts` (sync banner with the block; signing still reads the chain) |
 | EV-32 | Metadata check script + Lighthouse report |
 | EV-33 | Script checking `robots.txt`, `sitemap.xml`, `noindex` headers/meta |
 | EV-34 | Script fetching HTML without JS + Lighthouse SEO |
-| EV-35 | Lighthouse PWA/installability + offline E2E |
-| EV-36 | Indexer reorg tests on anvil + restart tests. P2 part (fixtures): `services/indexer/test/indexer.test.ts` (depth-5 reorg equals a from-scratch index and a full rebuild, restart resume, interrupted batch, duplicate replay) |
+| EV-35 | Lighthouse PWA/installability + offline E2E. `apps/web/e2e/pwa.spec.ts` (shell), `apps/web/e2e/guards.live.spec.ts` (offline with vault data), `apps/web/e2e/launch.spec.ts`; installed on a phone on testnet (December 23, 2026) |
+| EV-36 | Indexer reorg tests on anvil + restart tests. P2 part (fixtures): `services/indexer/test/indexer.test.ts` (depth-5 reorg equals a from-scratch index and a full rebuild, restart resume, interrupted batch, duplicate replay). P3 part (anvil): `services/indexer/test/anvil.test.ts` (dropped blocks replaced by a longer branch; equals a from-scratch index) |
 | EV-37 | `.gas-snapshot` + table in the README |
 | EV-38 | `forge coverage` report + invariant output |
 | EV-39 | Mainnet fork test output (P3: mock) |
@@ -344,7 +344,7 @@ Evidence is stored in the repository unless stated otherwise. The paths below ar
 | EV-41 | External audit report + re-review notes + sign-off |
 | EV-42 | `deployments/<chainId>.json`, explorer verification logs, fork rehearsal logs |
 | EV-43 | Prohibited-phrase grep script + Legal review (DR-47) |
-| EV-44 | Network inspection E2E + log review + CSP header |
+| EV-44 | Network inspection E2E + log review + CSP header. `apps/web/e2e/guards.live.spec.ts` (passphrase and seed absent from requests, console, and browser storage), `apps/web/e2e/csp.spec.ts` (policy per route, new nonce per request, injected inline script refused, no violations) |
 | EV-45 | Encryption and unsubscribe-deletion tests + schema review: `services/db/test/db.test.ts` (target stored only after verification, encrypted, removed on unsubscribe; schema `CHECK` constraints), ARCHITECTURE.md section 7 |
 | EV-46 | Deployed page + Lighthouse + copy review |
 

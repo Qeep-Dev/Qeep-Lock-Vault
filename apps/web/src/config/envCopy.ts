@@ -9,8 +9,9 @@ export const IS_TESTNET = QEEP_ENV === 'testnet';
 export const ENV_COPY = IS_TESTNET
   ? {
       appBanner: 'Testnet. Test assets only, no real value.',
-      notReleased: { b: 'Audited.', text: 'The testnet contracts have not had an external review yet.' },
-      roadmapLede: 'QEEP runs on Robinhood Chain testnet with test assets. Mainnet comes only after an external review.',
+      notReleased: { b: 'Audited.', text: 'The testnet contracts have not had an external review.' },
+      roadmapLede: 'QEEP runs on Robinhood Chain testnet with test assets. Mainnet comes only after a security review.',
+      roadmapReview: 'Security review and fixes first. Then a beta with a cap on value per vault, and a bug bounty.',
       footer: 'QEEP on Robinhood Chain testnet, 2026. Test assets only, no real value. Built on Robinhood Chain. QEEP is not affiliated with Robinhood.',
     }
   : null;

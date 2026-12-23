@@ -55,7 +55,8 @@ export class RpcChainSource implements ChainSource {
   }
 
   async head(): Promise<number> {
-    return Number(await this.client.getBlockNumber());
+    // viem caches the block number for 4 seconds by default, which would delay new blocks and reorg detection.
+    return Number(await this.client.getBlockNumber({ cacheTime: 0 }));
   }
 
   async safe(): Promise<number | null> {

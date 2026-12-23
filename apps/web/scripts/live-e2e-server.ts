@@ -2,10 +2,11 @@
  * Local server for the live-app end-to-end test (e2e/live.spec.ts). Everything stays on 127.0.0.1:
  *   1. anvil on port 8547 (chain 31337, unlocked test accounts, no real keys),
  *   2. QVaultFactory deployed from the compiled bytecode (@qeep/abi),
- *   3. `next dev` with NEXT_PUBLIC_QEEP_ENV=dev pointed at anvil, in its own dist directory.
+ *   3. `next dev` with NEXT_PUBLIC_QEEP_ENV=dev pointed at anvil, in its own dist directory. With LIVE_PROD=1 it
+ *      is a production build instead, which checks the production Content-Security-Policy.
  * The factory address is written to test-results/live-e2e.json for the test. No public network is touched.
  */
-import { spawn, type ChildProcess } from 'node:child_process';
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -46,19 +47,19 @@ async function main() {
   writeFileSync('test-results/live-e2e.json', JSON.stringify({ rpc: RPC, factory }, null, 2));
   console.log(`[live-e2e] anvil ${RPC}, factory ${factory}`);
 
-  const web = spawn('pnpm', ['exec', 'next', 'dev', '--port', String(WEB_PORT)], {
-    stdio: 'inherit',
-    env: {
-      ...process.env,
-      NEXT_DIST_DIR: '.next-live',
-      NEXT_PUBLIC_QEEP_ENV: 'dev',
-      NEXT_PUBLIC_CHAIN_ID: '31337',
-      NEXT_PUBLIC_RPC_URL: RPC,
-      NEXT_PUBLIC_FACTORY_ADDRESS: factory,
-      NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID: '',
-      DATABASE_URL: '',
-    },
-  });
+  const prod = process.env.LIVE_PROD === '1';
+  const env = {
+    ...process.env,
+    NEXT_DIST_DIR: '.next-live',
+    NEXT_PUBLIC_QEEP_ENV: 'dev',
+    NEXT_PUBLIC_CHAIN_ID: '31337',
+    NEXT_PUBLIC_RPC_URL: RPC,
+    NEXT_PUBLIC_FACTORY_ADDRESS: factory,
+    NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID: '',
+    DATABASE_URL: '',
+  };
+  if (prod) execFileSync('pnpm', ['exec', 'next', 'build'], { stdio: 'inherit', env });
+  const web = spawn('pnpm', ['exec', 'next', prod ? 'start' : 'dev', '--port', String(WEB_PORT)], { stdio: 'inherit', env });
   children.push(web);
   web.on('exit', (code) => {
     for (const c of children) c.kill('SIGTERM');

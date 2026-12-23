@@ -158,12 +158,17 @@ export function WalletButton() {
   async function pick(c: Connector) {
     setBusy(c.uid);
     setErr('');
+    // WalletConnect opens its own window with the QR code. The picker is a modal dialog in the browser's top layer, which
+    // would cover that window and make it unusable, so it steps aside and comes back only when the connection fails.
+    const wc = c.type === 'walletConnect';
+    if (wc) setOpen(false);
     try {
       const res = await connectAsync({ connector: c });
       if (res.chainId !== target) {
         const r = await ensureChain(c);
         if (r === 'unsupported') {
           await disconnectAsync({ connector: c }).catch(() => undefined);
+          setOpen(true);
           setErr(`${label(c)} cannot use ${net.name}. Choose another wallet.`);
           setBusy(null);
           return;
@@ -175,6 +180,9 @@ export function WalletButton() {
       setOpen(false);
     } catch (e) {
       setBusy(null);
+      setOpen(true);
+      // Closing the QR window is a way back to the picker, not a refusal in the wallet.
+      if (wc && isRejection(e)) return;
       setErr(isRejection(e) ? 'You rejected the connection in your wallet.' : `${label(c)} could not connect. Try again, or choose another wallet.`);
     }
   }

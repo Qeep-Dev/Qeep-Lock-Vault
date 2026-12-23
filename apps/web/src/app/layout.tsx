@@ -3,6 +3,7 @@ import localFont from 'next/font/local';
 import { Sprite } from '@/components/qeep/Sprite';
 import { ServiceWorker } from '@/components/site/ServiceWorker';
 import { INDEXABLE, METADATA_BASE, SITE_DESCRIPTION, SITE_TITLE } from '@/config/env';
+import { BOOT_SCRIPT } from '@/config/inlineScripts';
 import '@/styles/qeep.css';
 import '@/styles/routes.css';
 
@@ -39,18 +40,6 @@ export const viewport: Viewport = {
   viewportFit: 'cover',
   themeColor: '#F7F4ED',
 };
-
-/*
- * Runs before first paint, as in the prototype: the `js` class enables the motion styles, a 9-second
- * failsafe always reveals the page, and data-route lets /demo/<view> paint the app shell straight away.
- */
-const BOOT_SCRIPT =
-  "document.documentElement.className+=' js';" +
-  "setTimeout(function(){document.documentElement.classList.add('booted','boot-failsafe')},9000);" +
-  "document.documentElement.dataset.route=/^\\/demo(\\/|$)/.test(location.pathname)||/^#app(\\/|$)/.test(location.hash)?'app':'site';" +
-  // Launch screen of the installed live app, once per launch (components/live/Splash.tsx).
-  "try{if((matchMedia('(display-mode: standalone)').matches||navigator.standalone)&&/^\\/app(\\/|$)/.test(location.pathname)&&!sessionStorage.getItem('qeep:launched')){" +
-  "sessionStorage.setItem('qeep:launched','1');document.documentElement.dataset.splash='on'}}catch(e){}";
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
