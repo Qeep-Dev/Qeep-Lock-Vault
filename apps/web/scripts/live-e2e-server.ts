@@ -41,7 +41,7 @@ async function main() {
   }
   const [deployer] = (await pub.request({ method: 'eth_accounts' } as never)) as `0x${string}`[];
   const wallet = createWalletClient({ chain: foundry, transport: http(RPC) });
-  const hash = await wallet.deployContract({ abi: qVaultFactoryAbi, bytecode: qVaultFactoryBytecode as Hex, args: [deployer, []], account: deployer, chain: foundry });
+  const hash = await wallet.deployContract({ abi: qVaultFactoryAbi, bytecode: qVaultFactoryBytecode as Hex, args: [deployer, [], false, 0n, 0n], account: deployer, chain: foundry });
   const factory = (await pub.waitForTransactionReceipt({ hash })).contractAddress!;
   mkdirSync('test-results', { recursive: true });
   writeFileSync('test-results/live-e2e.json', JSON.stringify({ rpc: RPC, factory }, null, 2));

@@ -257,7 +257,7 @@ contract InvariantTest is Test {
         token = new MockERC20("EXM");
         address[] memory defaults = new address[](1);
         defaults[0] = address(token);
-        QVaultFactory f = new QVaultFactory(address(this), defaults);
+        QVaultFactory f = new QVaultFactory(address(this), defaults, false, 0, 0);
         address[] memory tks = new address[](1);
         tks[0] = tk;
         vault = QVault(payable(f.createVault(key.root(), key.pubSeed(), b0, cancelAddr, 1 days, tks)));

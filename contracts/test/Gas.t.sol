@@ -15,6 +15,7 @@ contract GasTest is Base {
     }
 
     function test_gas_createVault() public {
+        factory = _newFactory();
         address[] memory tks = new address[](2);
         tks[0] = tk1;
         tks[1] = tk2;
@@ -113,6 +114,7 @@ contract GasTest is Base {
         a = _ctx(ActionType.ADD_ASSET);
         a.asset = address(t);
         activeKey = keyA; // root changed; signatures below would fail, so use a fresh vault
+        factory = _newFactory();
         vault = _createVault(keyA);
         nextLeaf = 0;
         a = _ctx(ActionType.ADD_ASSET);

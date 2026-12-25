@@ -205,17 +205,17 @@ App components are shared with the landing walkthrough; component changes must b
 
 ## 11. Environment differences
 
-The Mainnet beta (Pre-Token) column is **deferred** (Phase 3 step 3.6, CLAUDE.md DR-67): its banner, copy, and components are not built in Phase 3. Phase 3 builds the Demo and Testnet columns only. The column stays as the reference for when the user reopens step 3.6.
+The Demo and Testnet columns are built. The Mainnet beta column is built in step 3.6.3 (CLAUDE.md DR-73).
 
-| Element | Demo | Testnet | Mainnet beta (Pre-Token, deferred) |
+| Element | Demo | Testnet | Mainnet beta |
 | --- | --- | --- | --- |
 | Action label | `.sim` "Simulation" on every simulated action | None | None |
-| App banner | "Demo vault" in the chip; fictional address note | **(new)** "Testnet. Test assets only, no real value." | **(new)** "Beta. Value per vault is capped." + link to the audit report |
+| App banner | "Demo vault" in the chip; fictional address note | **(new)** "Testnet. Test assets only, no real value." | **(new)** "Beta. Value per vault is capped." |
 | Network chip | — | "Robinhood Chain testnet" | "Robinhood Chain" |
 | Authorization button | "Authorize with demo Q-Key" | "Authorize with Q-Key" | "Authorize with Q-Key" |
 | Durations | Demo seconds with the text "simulated in N seconds" | Real durations | Real durations |
 | Landing roadmap | "Now: Design prototype" | "Now" on M2 | "Now" on M3 |
-| "QEEP is not" | "Released. This is a design prototype…" | Replaced: "Audited. The testnet contracts have not had an external review." **(new)** | Replaced: "Unlimited. Beta vaults have a value cap…" **(new)** |
+| "QEEP is not" | "Released. This is a design prototype…" | Replaced by testnet copy without review claims (step 3.6.3) | Replaced: "Unlimited. Beta vaults have a value cap…" **(new)** |
 | Footer base | "QEEP design prototype, 2026. Fictional data, no wallet connection, no real transactions." | Testnet copy **(new)** | Beta copy **(new)** |
 | Launch App | `/demo/overview` | `/app` | `/app` |
 | Indexing | Global `noindex` when hosted separately | Global `noindex` | Landing indexed |

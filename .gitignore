@@ -24,3 +24,4 @@ contracts/broadcast/**/dry-run/
 # Local anvil deployment records (testnet/mainnet records are committed)
 deployments/31337.json
 deployments/*.dry-run.json
+deployments/*.fork.json

@@ -186,7 +186,7 @@ export async function listChanges(q: Db, chainId: number, address: string, now: 
   }));
 }
 
-/** Activity labels for the UI. Event names come from the compiled ABI (DR-29 reconciled; shapes frozen at the audit freeze). */
+/** Activity labels for the UI. Event names come from the compiled ABI (DR-29 reconciled; shapes frozen with the mainnet deployment). */
 export const ACTIVITY_KIND: Record<string, string> = {
   VaultCreated: 'created',
   EthReceived: 'deposit',

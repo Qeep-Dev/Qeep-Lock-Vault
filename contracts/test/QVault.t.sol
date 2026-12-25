@@ -34,6 +34,7 @@ import {
 contract FactoryTest is Base {
     /// AC-01
     function test_createInitializesAndEmits() public {
+        factory = _newFactory();
         address[] memory tks = new address[](1);
         tks[0] = tk1;
         vm.expectEmit(false, true, true, true, address(factory));
@@ -67,6 +68,7 @@ contract FactoryTest is Base {
 
     /// AC-02
     function test_invalidParamsRevert() public {
+        factory = _newFactory();
         address[] memory none = new address[](0);
         bytes32 r = keyA.root();
         bytes32 ps = keyA.pubSeed();
@@ -98,10 +100,12 @@ contract FactoryTest is Base {
         factory.createVault(r, ps, backup, cancelAddr, DRIP, zero);
         // bounds are inclusive; no cancel-only address is allowed
         factory.createVault(r, ps, backup, address(0), 1 hours, none);
+        factory = _newFactory();
         factory.createVault(r, ps, backup, cancelAddr, 7 days, none);
     }
 
     function test_betaGateAndOwnerPowers() public {
+        factory = _newFactory();
         vm.prank(attacker);
         vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, attacker));
         factory.setBetaGate(true);
@@ -116,6 +120,108 @@ contract FactoryTest is Base {
         factory.setAllowed(creator, true);
         vm.prank(creator);
         factory.createVault(r, ps, backup, cancelAddr, DRIP, none);
+    }
+
+    /// Gate and cap are in force from the deployment transaction, before any owner call.
+    function test_constructorSetsGateAndCap() public {
+        uint64 until = uint64(block.timestamp + 180 days);
+        vm.expectEmit(true, true, true, true);
+        emit QVaultFactory.BetaGateSet(true);
+        vm.expectEmit(true, true, true, true);
+        emit QVaultFactory.BetaCapSet(0.5 ether, until);
+        factory = new QVaultFactory(operator, new address[](0), true, 0.5 ether, until);
+        assertTrue(factory.betaGate());
+        assertEq(factory.ethCap(), 0.5 ether);
+        assertEq(factory.capUntil(), until);
+        assertEq(factory.owner(), operator);
+        assertEq(factory.defaultAssets().length, 0);
+
+        address[] memory none = new address[](0);
+        (bytes32 r, bytes32 ps) = (keyA.root(), keyA.pubSeed());
+        vm.prank(creator);
+        vm.expectRevert(NotAllowed.selector);
+        factory.createVault(r, ps, backup, cancelAddr, DRIP, none);
+        vm.prank(operator); // the owner has no exemption from the gate
+        vm.expectRevert(NotAllowed.selector);
+        factory.createVault(r, ps, backup, cancelAddr, DRIP, none);
+        assertFalse(factory.rootUsed(r)); // a refused call does not use up the root
+
+        vm.prank(operator);
+        factory.setAllowed(creator, true);
+        vm.prank(creator);
+        QVault v = QVault(payable(factory.createVault(r, ps, backup, cancelAddr, DRIP, none)));
+        assertEq(v.ethCap(), 0.5 ether);
+        assertEq(v.capUntil(), until);
+        vm.deal(anyone, 1 ether);
+        vm.startPrank(anyone);
+        (bool ok,) = address(v).call{value: 0.5 ether}("");
+        assertTrue(ok);
+        (ok,) = address(v).call{value: 1}("");
+        assertFalse(ok);
+        vm.stopPrank();
+    }
+
+    /// Go-live order: the final cap first, then the gate. Vaults created earlier keep their own cap.
+    function test_goLiveSequence() public {
+        uint64 until = uint64(block.timestamp + 30 days);
+        factory = new QVaultFactory(operator, new address[](0), true, 0.1 ether, until);
+        vm.prank(operator);
+        factory.setAllowed(creator, true);
+        QVault early = _createVault(keyA);
+        vm.startPrank(operator);
+        factory.setBetaCap(0.5 ether, until + 150 days);
+        factory.setBetaGate(false);
+        vm.stopPrank();
+        keyB = new QKeySigner("b");
+        (bytes32 r, bytes32 ps) = (keyB.root(), keyB.pubSeed());
+        vm.prank(anyone); // not on the allowlist
+        QVault late = QVault(payable(factory.createVault(r, ps, backup, cancelAddr, DRIP, new address[](0))));
+        assertEq(early.ethCap(), 0.1 ether);
+        assertEq(early.capUntil(), until);
+        assertEq(late.ethCap(), 0.5 ether);
+        assertEq(late.capUntil(), until + 150 days);
+    }
+
+    /// DR-72: a root creates one vault, whoever calls and whatever the other parameters are.
+    function test_rootCreatesOneVault() public {
+        address[] memory none = new address[](0);
+        (bytes32 r, bytes32 ps) = (keyA.root(), keyA.pubSeed());
+        assertTrue(factory.rootUsed(r));
+        vm.startPrank(attacker);
+        vm.expectRevert(RootAlreadyUsed.selector);
+        factory.createVault(r, ps, attacker, address(0), 1 hours, none);
+        vm.expectRevert(RootAlreadyUsed.selector);
+        factory.createVault(r, keccak256("other pubSeed"), attacker, address(0), 1 hours, none);
+        vm.stopPrank();
+    }
+
+    /// A failed setup rolls the mark back, so the same Q-Key can be used after fixing the input.
+    function test_failedCreateKeepsRootFree() public {
+        factory = _newFactory();
+        address[] memory none = new address[](0);
+        (bytes32 r, bytes32 ps) = (keyA.root(), keyA.pubSeed());
+        vm.expectRevert(InvalidParams.selector);
+        factory.createVault(r, ps, address(0), cancelAddr, DRIP, none);
+        assertFalse(factory.rootUsed(r));
+        factory.createVault(r, ps, backup, cancelAddr, DRIP, none);
+        assertTrue(factory.rootUsed(r));
+    }
+
+    function testFuzz_ownerOnly(address caller, bool flag_, uint256 cap, uint64 until) public {
+        vm.assume(caller != operator);
+        bytes memory err = abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, caller);
+        vm.startPrank(caller);
+        vm.expectRevert(err);
+        factory.setBetaGate(flag_);
+        vm.expectRevert(err);
+        factory.setAllowed(caller, flag_);
+        vm.expectRevert(err);
+        factory.setBetaCap(cap, until);
+        vm.expectRevert(err);
+        factory.setDefaultAssets(new address[](0));
+        vm.expectRevert(err);
+        factory.transferOwnership(caller);
+        vm.stopPrank();
     }
 
     /// DR-19: changing factory defaults never touches existing vaults.
@@ -163,6 +269,7 @@ contract FactoryTest is Base {
         (bool ok,) = address(vault).call{value: 1 ether}("");
         assertTrue(ok);
 
+        factory = _newFactory();
         vm.prank(operator);
         factory.setBetaCap(5 ether, uint64(block.timestamp + 30 days));
         QVault capped = _createVault(keyA);
@@ -225,6 +332,7 @@ contract AuthorizationTest is Base {
     }
 
     function test_otherChainAndOtherVaultFail() public {
+        factory = _newFactory();
         QVault twin = _createVault(keyA);
         Action memory a = _requestAction(address(0), dest, 1 ether, DRIP);
         QSig memory q = _sign(a);
@@ -536,6 +644,7 @@ contract RolesTest is Base {
     }
 
     function test_noCancelAddressMeansNobody() public {
+        factory = _newFactory();
         address[] memory none = new address[](0);
         (bytes32 r, bytes32 ps) = (keyA.root(), keyA.pubSeed());
         vm.prank(creator);
@@ -723,6 +832,7 @@ contract SpillTest is Base {
     }
 
     function test_spillEthToRejectingBackupRecordsFailure() public {
+        factory = _newFactory();
         RejectingReceiver rr = new RejectingReceiver();
         address[] memory none = new address[](0);
         (bytes32 r, bytes32 ps) = (keyA.root(), keyA.pubSeed());

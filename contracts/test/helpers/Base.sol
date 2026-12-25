@@ -33,13 +33,19 @@ abstract contract Base is Test, IQVaultEvents, IQErrors {
         vm.warp(1_800_000_000);
         keyA = new QKeySigner("a");
         token = new MockERC20("EXM");
-        address[] memory defaults = new address[](1);
-        defaults[0] = address(token);
-        factory = new QVaultFactory(operator, defaults);
+        factory = _newFactory();
         vault = _createVault(keyA);
         activeKey = keyA;
         vm.deal(address(vault), 10 ether);
         token.mint(address(vault), 1_000e18);
+    }
+
+    /// Open factory without a cap. A root creates one vault per factory (DR-72), so tests that need a second vault
+    /// from the same test key deploy another factory first.
+    function _newFactory() internal returns (QVaultFactory) {
+        address[] memory defaults = new address[](1);
+        defaults[0] = address(token);
+        return new QVaultFactory(operator, defaults, false, 0, 0);
     }
 
     function _createVault(QKeySigner k) internal returns (QVault v) {

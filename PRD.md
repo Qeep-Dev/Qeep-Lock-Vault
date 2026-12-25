@@ -165,7 +165,7 @@ Format: `REQ-<AREA>-nn` with one or more `AC-nn`. Every AC must be testable; its
 
 ### 7.9 Asset registry (AST)
 
-**REQ-AST-01 — Spill asset list.** *Registry shape and limits are a proposal until the audit freeze (DR-14).*
+**REQ-AST-01 — Spill asset list.** *Registry shape and limits are a proposal until the mainnet deployment (DR-14).*
 - **AC-24:** A new vault inherits the factory's default asset list. The owner can add assets with the Q-Key (effective immediately) up to 16 assets. Removing an asset goes through the maximum delay. Spill only iterates assets in the list (DR-14).
 
 ### 7.10 Network and transactions (NET)
@@ -225,11 +225,11 @@ Format: `REQ-<AREA>-nn` with one or more `AC-nn`. Every AC must be testable; its
 **REQ-OPS-05 — Beta cap.**
 - **AC-40:** On the mainnet beta, vault creation outside the beta gate reverts, ETH above the cap reverts, the UI refuses ERC-20/Stock Token deposits above the cap, and the indexer raises an alert when a balance exceeds the cap.
 
-**REQ-OPS-06 — Audit gate.**
-- **AC-41:** No mainnet deployment happens without an external audit report in which every critical and high finding has been fixed and re-reviewed, plus sign-off in CLAUDE.md section 8.
+**REQ-OPS-06 — Release gate.**
+- **AC-41:** Vault creation on mainnet stays limited to the allowlist until the security review of the deployed source has no open critical or high finding and the sign-off in CLAUDE.md section 8 is recorded (DR-73).
 
 **REQ-OPS-07 — Repeatable deployment.**
-- **AC-42:** Deployment scripts produce verified contracts and write addresses to `deployments/<chainId>.json`. A mainnet deployment is preceded by a rehearsal on a mainnet fork with the same scripts and parameters. The Mainnet Pre-Token configuration contains no QEEP token address. *The mainnet parts (rehearsal, Pre-Token configuration) belong to Phase 3 step 3.6, which is deferred (CLAUDE.md DR-67); Phase 3 covers only the testnet part.*
+- **AC-42:** Deployment scripts produce verified contracts and write addresses to `deployments/<chainId>.json`. A mainnet deployment is preceded by a rehearsal on a mainnet fork with the same scripts and parameters. The mainnet configuration contains no QEEP token address. *Testnet part: step 3.5. Mainnet part: step 3.6 (CLAUDE.md DR-67, DR-73).*
 
 ### 7.15 Security and claims (SEC)
 
@@ -244,7 +244,7 @@ Format: `REQ-<AREA>-nn` with one or more `AC-nn`. Every AC must be testable; its
 
 ## 8. Traceability matrix
 
-Components refer to ARCHITECTURE.md section 2. Phases follow the map in CLAUDE.md section 6 (P1 frontend, P2 backend and database, P3 integration, contracts and SDK, testnet — steps 3.1–3.5; Mainnet Pre-Token preparation is step 3.6 and is **deferred** (DR-67); P4 internal audit and release closeout). Methods: U = unit test, F = fuzz, I = invariant, K = fork test, E = Playwright E2E, V = visual regression, A = accessibility audit, L = Lighthouse, M = manual review, S = script/inspection.
+Components refer to ARCHITECTURE.md section 2. Phases follow the map in CLAUDE.md section 6 (P1 frontend, P2 backend and database, P3 integration, contracts and SDK, testnet in steps 3.1–3.5, mainnet in step 3.6; P4 release closeout). Methods: U = unit test, F = fuzz, I = invariant, K = fork test, E = Playwright E2E, V = visual regression, A = accessibility audit, L = Lighthouse, M = manual review, S = script/inspection.
 
 | AC | REQ | Flow | Component | Phase | Method | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -286,10 +286,10 @@ Components refer to ARCHITECTURE.md section 2. Phases follow the map in CLAUDE.m
 | AC-36 | REQ-OPS-01 | XS-03 | Indexer | P2 (fixtures), P3 (anvil) | U, E | EV-36 |
 | AC-37 | REQ-OPS-02 | — | contracts | P3 | S | EV-37 |
 | AC-38 | REQ-OPS-03 | — | contracts | P3 | S, I | EV-38 |
-| AC-39 | REQ-OPS-04 | UF-07, UF-13, UF-17 | contracts | P3 (mock), P4 | K | EV-39 |
-| AC-40 | REQ-OPS-05 | UF-04, UF-07 | QVaultFactory, QVault, indexer | P3/P4 | U, E | EV-40 |
-| AC-41 | REQ-OPS-06 | — | release process | P4 | M | EV-41 |
-| AC-42 | REQ-OPS-07 | — | deployment scripts | P3 (testnet, step 3.5); mainnet rehearsal deferred (step 3.6, DR-67), then P4 | S, K | EV-42 |
+| AC-39 | REQ-OPS-04 | UF-07, UF-13, UF-17 | contracts | P3 (mock; mainnet fork in step 3.6) | K | EV-39 |
+| AC-40 | REQ-OPS-05 | UF-04, UF-07 | QVaultFactory, QVault, indexer | P3 (step 3.6) | U, E | EV-40 |
+| AC-41 | REQ-OPS-06 | — | release process | P3 (step 3.6.7) | M | EV-41 |
+| AC-42 | REQ-OPS-07 | — | deployment scripts | P3 (testnet step 3.5, mainnet step 3.6) | S, K | EV-42 |
 | AC-43 | REQ-SEC-01 | UF-01 | copy | P1, repeated every phase | S, M | EV-43 |
 | AC-44 | REQ-SEC-02 | UF-04, UF-08 | SDK, API, logging | P3 | E, S, M | EV-44 |
 | AC-45 | REQ-SEC-03 | UF-19 | notifier, DB | P2 | U, M | EV-45 |
@@ -341,7 +341,7 @@ Evidence is stored in the repository unless stated otherwise. The paths below ar
 | EV-38 | `forge coverage` report + invariant output |
 | EV-39 | Mainnet fork test output (P3: mock) |
 | EV-40 | Beta gate and cap tests + E2E for deposits above the cap + indexer alert tests |
-| EV-41 | External audit report + re-review notes + sign-off |
+| EV-41 | Security review notes + sign-off |
 | EV-42 | `deployments/<chainId>.json`, explorer verification logs, fork rehearsal logs |
 | EV-43 | Prohibited-phrase grep script + Legal review (DR-47) |
 | EV-44 | Network inspection E2E + log review + CSP header. `apps/web/e2e/guards.live.spec.ts` (passphrase and seed absent from requests, console, and browser storage), `apps/web/e2e/csp.spec.ts` (policy per route, new nonce per request, injected inline script refused, no violations) |

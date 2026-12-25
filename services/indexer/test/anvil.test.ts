@@ -85,7 +85,7 @@ describe.skipIf(!ANVIL)('anvil end-to-end: contracts → RPC source → indexer'
     };
 
     // Deploy and create a vault.
-    const dHash = await wallet(deployer).deployContract({ abi: qVaultFactoryAbi, bytecode: qVaultFactoryBytecode as Hex, args: [deployer, []], account: deployer, chain: foundry });
+    const dHash = await wallet(deployer).deployContract({ abi: qVaultFactoryAbi, bytecode: qVaultFactoryBytecode as Hex, args: [deployer, [], false, 0n, 0n], account: deployer, chain: foundry });
     const dRec = await pub.waitForTransactionReceipt({ hash: dHash });
     const factory = dRec.contractAddress!;
     const cRec = await send(creator, { address: factory, abi: qVaultFactoryAbi, functionName: 'createVault', args: [tree.root, tree.pubSeed, backup, cancelAddr, 3600n, [tk]] } as never);
@@ -196,7 +196,7 @@ describe.skipIf(!ANVIL)('anvil end-to-end: contracts → RPC source → indexer'
       return r;
     };
     const w = (from: Address) => ({ account: from, chain: foundry });
-    const dep = await done(await wallet(deployer).deployContract({ abi: qVaultFactoryAbi, bytecode: qVaultFactoryBytecode as Hex, args: [deployer, []], ...w(deployer) }));
+    const dep = await done(await wallet(deployer).deployContract({ abi: qVaultFactoryAbi, bytecode: qVaultFactoryBytecode as Hex, args: [deployer, [], false, 0n, 0n], ...w(deployer) }));
     const factory = dep.contractAddress!;
     const cRec = await done(
       await wallet(creator).writeContract({ address: factory, abi: qVaultFactoryAbi, functionName: 'createVault', args: [tree.root, tree.pubSeed, backup, cancelAddr, 3600n, [tk]], ...w(creator) }),
