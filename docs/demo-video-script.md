@@ -14,7 +14,7 @@ Record the live app on Robinhood Chain Testnet at 1280×900 with a fresh vault, 
 | 0:46–0:54 | "Cancel with Q-Key", status Cancelled | "Not you? Cancel it. The funds never leave the vault." |
 | 0:54–1:02 | A second request after its Drip, "Execute withdrawal" | "If it is you, anyone can execute it after the Drip. The amount and destination cannot change." |
 | 1:02–1:10 | Security, "Emergency Spill…", confirm, assets at the backup address | "In an emergency, Spill sends every listed asset to the backup address you set in advance." |
-| 1:10–1:15 | Landing page with the testnet label | "QEEP. Testnet only. Not audited yet." |
+| 1:10–1:15 | Landing page with the testnet label | "QEEP. Testnet only." |
 
 ## Recording order
 

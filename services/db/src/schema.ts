@@ -107,7 +107,7 @@ export const indexerStatus = pgTable(
 
 /**
  * Raw decoded logs, the source for every derived table. Event names and argument shapes come from the
- * compiled ABI (DR-29 reconciled in P3) and can still change until the audit freeze.
+ * compiled ABI (DR-29 reconciled in P3) and can still change until the mainnet deployment.
  * seq is the ingest order used as the worker cursor; removed=true marks logs that left the canonical chain.
  */
 export const vaultEvent = pgTable(

@@ -1,6 +1,6 @@
 # ARCHITECTURE — QEEP
 
-QEEP technical architecture for the MVP: components, data, contracts, SDK, database, API, indexer, workers, environments, SEO and caching, test plan, deployment, and audit. Requirements are in PRD.md; `DR-xx` decisions are in CLAUDE.md. Values with the status *Assumed* in the register may change before the audit freeze.
+QEEP technical architecture for the MVP: components, data, contracts, SDK, database, API, indexer, workers, environments, SEO and caching, test plan, deployment, and security review. Requirements are in PRD.md; `DR-xx` decisions are in CLAUDE.md. Values with the status *Assumed* in the register may change before the mainnet deployment.
 
 ---
 
@@ -66,7 +66,7 @@ Principles:
 
 ## 4. Contracts
 
-Status note: implemented and tested locally in `contracts/src` (P3 steps 3.1–3.2, December 11, 2026; results in `contracts/README.md`). DR-14 (Spill partial failure and Spill vs pending changes), DR-15 (message format), DR-16 (reserved leaves), DR-21 (hybrid timing of configuration changes), and DR-22 (cancel-only power over pending changes) were decided on December 11, 2026. The asset registry shape (DR-14) remains a proposal until the audit freeze. Nothing is deployed to a public network.
+Status note: implemented and tested locally in `contracts/src` (P3 steps 3.1–3.2, December 11, 2026; results in `contracts/README.md`). DR-14 (Spill partial failure and Spill vs pending changes), DR-15 (message format), DR-16 (reserved leaves), DR-21 (hybrid timing of configuration changes), and DR-22 (cancel-only power over pending changes) were decided on December 11, 2026. The asset registry shape (DR-14) remains a proposal until the mainnet deployment. Deployed to testnet 46630 on December 17, 2026.
 
 ### 4.1 Contract boundaries
 
@@ -195,7 +195,7 @@ unused ──reserve (SDK journal, before broadcast)──► reserved ──tx 
 
 ### 4.9 Beta cap in the contract (DR-20)
 
-The factory copies `ethCap` and `capUntil` into the vault at creation. `receive()` reverts when `address(this).balance > ethCap` and `block.timestamp < capUntil`. Beta gate: `createVault` checks the creator allowlist when the gate is active. ERC-20 tokens are not capped on-chain (see PRD AC-40).
+The factory copies `ethCap` and `capUntil` into the vault at creation. `receive()` reverts when `address(this).balance > ethCap` and `block.timestamp < capUntil`. Beta gate: `createVault` checks the creator allowlist when the gate is active. The factory constructor sets the gate, `ethCap`, and `capUntil`, so they apply from the deployment transaction (DR-73). `createVault` accepts each root once (`rootUsed`, DR-72). ERC-20 tokens are not capped on-chain (see PRD AC-40).
 
 ### 4.10 Invariants that must hold
 
@@ -287,7 +287,7 @@ Implementation: `services/indexer` (`Indexer` in `src/ingest.ts`, reducer in `sr
 - **Deduplication:** `INSERT … ON CONFLICT (chain_id, tx_hash, log_index)` updates only rows marked removed; canonical duplicates are skipped and not re-applied.
 - **Retries:** `runLoop` uses exponential backoff with jitter (max 60 s); `RangeTooLargeError` halves the batch size.
 - **Full rebuild:** `pnpm indexer:rebuild -- --chain <id>` clears derived tables and replays canonical `vault_event` rows.
-- **Lag:** `GET /api/v1/status` reports head, safe, indexed block, `lagSeconds`, and freshness. Alerting on lag > 5 minutes and the beta cap check (AC-40) arrive with hosted operation in P3/P4.
+- **Lag:** `GET /api/v1/status` reports head, safe, indexed block, `lagSeconds`, and freshness. Alerting on lag > 5 minutes and the beta cap check (AC-40) arrive with hosted operation.
 
 ### 8.1 Interfaces Phase 3 must reconcile with the compiled ABI
 
@@ -343,7 +343,7 @@ The endpoint `POST /api/v1/relay` accepts Q-Key-signed action arguments and subm
 
 ## 12. Environments
 
-| Aspect | Dev | Demo | Testnet | Mainnet Pre-Token (deferred, step 3.6, DR-67) |
+| Aspect | Dev | Demo | Testnet | Mainnet beta (step 3.6) |
 | --- | --- | --- | --- | --- |
 | Chain | anvil 31337 (optional fork) | none | Robinhood Chain testnet 46630 | Robinhood Chain 4663 |
 | Contracts | local deployment on every start | — | `deployments/46630.json` | `deployments/4663.json` |
@@ -419,7 +419,7 @@ Also `Referrer-Policy: strict-origin-when-cross-origin`; a minimal `Permissions-
 | Tokens | Fee-on-transfer, tokens without a return value, tokens that revert on transfer, reentrant tokens, a Stock Token mock with a recipient allowlist |
 | Spill | 16 assets with one gas-bomb token → the other assets are still sent |
 
-## 15. Deployment, audit, and release
+## 15. Deployment, security review, and release
 
 ### 15.1 Testnet (P3)
 1. Confirm the public chain parameters (DR-40), the provider access (DR-51), and the deployer keystore (DR-42).
@@ -427,40 +427,36 @@ Also `Referrer-Policy: strict-origin-when-cross-origin`; a minimal `Permissions-
 3. Write `deployments/46630.json` (addresses, deployment block, commit, parameters).
 4. Smoke test: create a vault, deposit, request, cancel, flag, execute, Spill on testnet.
 5. Update the gas table in the README.
-6. Hosted workers on Railway (DR-43), project `qeep-testnet`, region Southeast Asia (Singapore), one service per worker built from the repository root with Railpack. Each service points its config-as-code path at its own file: `services/indexer/railway.json` (start `pnpm --filter @qeep/indexer exec tsx src/cli.ts run`) and `services/timekeeper/railway.json` (start `pnpm --filter @qeep/timekeeper exec tsx src/cli.ts`). Both run one replica and restart on failure; the indexer must stay a single writer. On December 21, 2026 Railway did not apply the config-as-code path to a newly created service (it ran the root `pnpm start`, which is Next.js). Setting the build command `node --version` and the start command by hand in the service settings fixed both services. Variables come from `services/.env.example` and are set in the Railway dashboard only; `DATABASE_URL` uses the Supabase session pooler (IPv4), and `DATABASE_SSL_CA_FILE` resolves relative to the repository root. `RAILPACK_NODE_VERSION=22` pins Node 22, because the root `engines` range (`>=22.11.0`) would otherwise allow a newer major. The Timekeeper service needs `TELEGRAM_BOT_TOKEN` and `SUBSCRIPTION_ENCRYPTION_KEY` (the same key as the web deployment); without the token it falls back to the log transport, which marks jobs delivered, so it must not run that way against the shared `qeep` schema.
+6. Hosted workers on Railway (DR-43), project `qeep-testnet`, same region as the database, one service per worker built from the repository root with Railpack. Each service points its config-as-code path at its own file: `services/indexer/railway.json` (start `pnpm --filter @qeep/indexer exec tsx src/cli.ts run`) and `services/timekeeper/railway.json` (start `pnpm --filter @qeep/timekeeper exec tsx src/cli.ts`). Both run one replica and restart on failure; the indexer must stay a single writer. On December 21, 2026 Railway did not apply the config-as-code path to a newly created service (it ran the root `pnpm start`, which is Next.js). Setting the build command `node --version` and the start command by hand in the service settings fixed both services. Variables come from `services/.env.example` and are set in the Railway dashboard only; `DATABASE_URL` uses the Supabase session pooler (IPv4), and `DATABASE_SSL_CA_FILE` resolves relative to the repository root. `RAILPACK_NODE_VERSION=22` pins Node 22, because the root `engines` range (`>=22.11.0`) would otherwise allow a newer major. The Timekeeper service needs `TELEGRAM_BOT_TOKEN` and `SUBSCRIPTION_ENCRYPTION_KEY` (the same key as the web deployment); without the token it falls back to the log transport, which marks jobs delivered, so it must not run that way against the shared `qeep` schema.
 7. Live app on Vercel: `NEXT_PUBLIC_QEEP_ENV=testnet`, `NEXT_PUBLIC_CHAIN_ID=46630`, the public RPC and explorer URLs, and the WalletConnect project ID (DR-68). The landing then uses the Testnet copy of DESIGN_SYSTEM.md section 11 and Launch App opens `/app` (DR-11). Local end-to-end check before deploying: `pnpm --filter @qeep/web test:e2e:live` (anvil on 127.0.0.1 only).
 
-### 15.2 Mainnet rehearsal, independent of the token CA
+### 15.2 Mainnet rehearsal (steps 3.6.2 and 3.6.4)
 
-**Deferred (step 3.6, DR-67).** None of the steps below start in Phase 3 until a follow-up brief arrives and the user gives an explicit instruction. `contracts/script/Deploy.s.sol` refuses chain 4663.
+1. The mainnet configuration contains no QEEP token address; no logic depends on one.
+2. `contracts/script/fork-rehearsal.sh <mainnet RPC URL>` runs the real scripts against an anvil fork of 4663: refused broadcasts, Safe, factory, verification, every Safe action, vault smoke test, go-live order. Its records and logs never touch the deployment records.
+3. `contracts/test/MainnetFork.t.sol` runs request, execute, and Spill with the real WETH, USDG, and Stock Tokens (AC-39).
+4. Step 3.6.4 adds the app, the indexer, and the workers against the same fork.
 
-1. The Mainnet Pre-Token configuration contains no QEEP token address; no logic depends on one.
-2. Run the same deployment script against a mainnet fork (`anvil --fork-url <mainnet RPC>`), with a simulated signer and the final beta parameters (DR-46).
-3. Run the full E2E suite against that fork, including real Stock Tokens (AC-39).
-4. Compare the bytecode with the audited commit.
-5. Broadcast the mainnet dry run only after sign-off (CLAUDE.md section 8) with the DR-49 signers.
+### 15.3 Security review
+Checklist (reentrancy, access control, arithmetic, signatures, griefing, Spill gas limits, request/cancel ordering, reorgs and nonces), static analysis, manual review against the invariants in section 4.10, SDK review (crypto, storage, journal), threat model review. Contract part in step 3.6.2; the whole system before go-live (step 3.6.7).
 
-### 15.3 Internal audit (P4)
-Checklist (reentrancy, access control, arithmetic, signatures, griefing, Spill gas DoS, request/cancel front-running, reorgs and nonces), static analysis (Slither, Aderyn), manual review against the invariants in section 4.10, SDK review (crypto, storage, journal), threat model review.
+### 15.4 Decisions that must be final before the mainnet deployment
+The contracts cannot be changed after deployment: DR-12, DR-13, DR-14, DR-15, DR-16, DR-19, DR-20, DR-21, DR-22, and DR-72. The DR-46 values can still change for new vaults through the Safe.
 
-### 15.4 External audit
-Vendor and budget from DR-45. Scope: `contracts/src`, `packages/sdk` (crypto and storage), the WOTS+ specification (DR-15). The user tags the freeze commit. Findings are fixed, re-reviewed, and the report is published before the mainnet beta.
-
-**Decisions that must be final before the audit freeze:** DR-12, DR-13, DR-14, DR-15, DR-16, DR-19, DR-20, DR-21, DR-22, the DR-46 values, and the Stock Token behavior from DR-41.
-
-### 15.5 Mainnet beta and closeout
-1. Deploy with the DR-49 signers; factory owner = multisig.
-2. Enable the beta gate and cap (DR-20, DR-46).
-3. Verify the contracts, publish addresses, the audit report, and the gas table.
-4. Launch the bug bounty (DR-45) and monitoring (indexer lag, cap alerts, bot balance).
-5. Closeout: the P4 AC checklist is green, evidence is stored, sign-off is recorded, the DR register is updated.
+### 15.5 Mainnet deployment and go-live (DR-73)
+1. The user commits the source, creates the Safe, and deploys the factory with the gate on (`contracts/README.md`, "Mainnet deployment").
+2. Verify the bytecode, the configuration, and the sources; publish the addresses and the gas table.
+3. The Safe allowlists the smoke test wallet. The smoke test runs in the app with a private Q-Key and small amounts.
+4. Monitoring: indexer lag, worker health, bot balance.
+5. Go-live: the Safe sets the final cap, then turns the gate off.
+6. Closeout: evidence stored, sign-off recorded, DR register updated, signer handover with `swapOwner`.
 
 ### 15.6 Inputs by owner
 
 | Owner | Input |
 | --- | --- |
 | Product Owner | DR-11, DR-13 (values), DR-17, DR-25, DR-41, DR-46, DR-48, DR-50, new copy, release sign-off |
-| Head Dev | DR-10..DR-24, DR-27, DR-40, DR-42, DR-49, audit freeze |
+| Head Dev | DR-10..DR-24, DR-27, DR-40, DR-42, DR-49 |
 | Legal | DR-47: claims, disclaimers, terms, notification privacy |
 | Ops | DR-44, secret manager, monitoring |
 | Finance | DR-43, DR-45, DR-46 (caps), relayer gas budget if DR-60 is opened |
@@ -478,5 +474,5 @@ Vendor and budget from DR-45. Scope: `contracts/src`, `packages/sdk` (crypto and
 ├─ packages/abi/                                      (P3: generated ABI + enum mirrors, DR-37)
 ├─ contracts/  (foundry.toml, src/, test/, script/, scripts/, snapshots/)   (P3)
 ├─ services/db/, services/indexer/, services/timekeeper/ (P2; RPC source, Telegram, flag sender in P3)
-└─ deployments/                                       (P3 step 3.5: 46630.json; 4663 deferred, step 3.6)
+└─ deployments/                                       (P3 step 3.5: 46630.json; step 3.6: 4663.json)
 ```

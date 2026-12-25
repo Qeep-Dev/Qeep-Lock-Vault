@@ -2,7 +2,7 @@
 
 Foundry project for `QVaultFactory`, `QVault` (EIP-1167 clones), and the `WotsVerifier` library. Phase 3. Decision references (`DR-xx`) point to the register in `CLAUDE.md` section 10.
 
-Status: deployed to Robinhood Chain Testnet (46630) on December 17, 2026 and verified on Blockscout; addresses in `deployments/46630.json`. Not deployed to mainnet. DR-14 (Spill behavior), DR-15, DR-16, DR-21, and DR-22 were decided on December 11, 2026; the asset registry shape (DR-14) and the audit freeze are still open.
+Status: deployed to Robinhood Chain Testnet (46630) on December 17, 2026 and verified on Blockscout; addresses in `deployments/46630.json`. Not deployed to mainnet; the source below differs from the testnet factory (DR-72, DR-73), while `QVault` is identical. DR-14 (Spill behavior), DR-15, DR-16, DR-21, and DR-22 were decided on December 11, 2026; the asset registry shape (DR-14) must be confirmed before the mainnet deployment.
 
 ## Layout
 
@@ -11,8 +11,12 @@ Status: deployed to Robinhood Chain Testnet (46630) on December 17, 2026 and ver
 | `src/QTypes.sol` | Constants, enums, structs, errors, events (mirrored in `packages/sdk/src/constants.ts` and `packages/abi/src/enums.ts`) |
 | `src/WotsVerifier.sol` | WOTS+ (w = 16, 67 chains) over keccak256 with a tweakable hash, Merkle path of height 10 (DR-15) |
 | `src/QVault.sol` | Assets, requests, delayed changes, asset registry, leaf bitmap. No owner, not upgradeable (DR-19) |
-| `src/QVaultFactory.sol` | Clone deployment, beta gate, ETH cap and default asset list for new vaults only (DR-19, DR-20) |
-| `script/Deploy.s.sol` | Deploys the factory and writes `deployments/<chainId>.json`. Uses `--account` (local keystore) or a hardware wallet. Refuses chain 4663 (step 3.6 is deferred) |
+| `src/QVaultFactory.sol` | Clone deployment, beta gate, ETH cap and default asset list for new vaults only (DR-19, DR-20), one vault per root (DR-72) |
+| `script/Deploy.s.sol` | Deploys the factory and writes `deployments/<chainId>.json`. Uses `--account` (local keystore) or a hardware wallet |
+| `script/GuardedScript.sol`, `script/SafeV141.sol` | Mainnet broadcast guard; canonical Safe v1.4.1 addresses, code hashes, and checks |
+| `script/CreateSafe.s.sol`, `script/SafeAction.s.sol` | Create the 2-of-3 Safe; run one Safe action from the command line |
+| `script/VerifyDeployment.s.sol`, `scripts/verification-input.sh` | Check a deployment on chain; write the explorer verification input |
+| `script/fork-rehearsal.sh` | Runs all of the above on a local fork of chain 4663 |
 | `scripts/export-abi.mjs` | Writes the compiled ABI to `packages/abi/src/generated.ts` (DR-37) |
 | `test/` | Unit, fuzz, invariant, cross-language vector, and gas tests; mocks for hostile and restricted tokens |
 
@@ -54,13 +58,14 @@ forge script script/Deploy.s.sol:Deploy --rpc-url robinhood_testnet \
 # 3. Source verification on Blockscout (no API key)
 forge verify-contract <factory> src/QVaultFactory.sol:QVaultFactory --chain 46630 \
   --verifier blockscout --verifier-url https://explorer.testnet.chain.robinhood.com/api/ \
-  --constructor-args $(cast abi-encode "constructor(address,address[])" $QEEP_FACTORY_OWNER "[]")
+  --constructor-args $(cast abi-encode "constructor(address,address[],bool,uint256,uint64)" $QEEP_FACTORY_OWNER "[]" false 0 0)
 forge verify-contract <implementation> src/QVault.sol:QVault --chain 46630 \
   --verifier blockscout --verifier-url https://explorer.testnet.chain.robinhood.com/api/
 ```
 
-`Deploy.s.sol` refuses chain 4663 (mainnet preparation is deferred, DR-67). On Arbitrum chains `block.number` is the L1
-block number, so the script records `indexerStartBlock` from the endpoint's `eth_blockNumber` before broadcasting.
+On Arbitrum chains `block.number` is the L1 block number, so the script records `indexerStartBlock` from the
+endpoint's `eth_blockNumber` before broadcasting. The commands above match the current source. The factory on 46630
+was deployed from commit `58cfb66`, whose constructor takes only the owner and the default assets.
 The simulation on December 17, 2026 estimated 5,614,606 gas, about 0.000112 ETH at 0.01 gwei.
 
 ### Testnet smoke test (`script/SmokeTest.s.sol`)
@@ -112,13 +117,80 @@ Testnet run on chain 46630 (December 17, 2026, user-authorized broadcast): all 1
 Total 2,712,145 gas, about 0.000027 ETH at 0.01 gwei. After stage 2 the vault balance is 0, request 1 is executed, and
 the Backup address received the whole 0.0002 ETH deposit (0.00005 through `execute`, 0.00015 through Spill).
 
+## Mainnet deployment (chain 4663, step 3.6.5)
+
+Every broadcast is run by the key holder. Run the rehearsal first:
+
+```bash
+script/fork-rehearsal.sh https://rpc.mainnet.chain.robinhood.com   # local fork, about 2 minutes
+FORK_RPC_URL=https://rpc.mainnet.chain.robinhood.com forge test --match-contract MainnetFork --isolate
+```
+
+Rules for all scripts on this chain: `EXPECTED_CHAIN_ID=4663` is always required. A broadcast also needs
+`ALLOW_MAINNET_BROADCAST=1` and the address printed by the dry run. Set `ALLOW_MAINNET_BROADCAST=1` in front of one
+command only, never with `export`. If an RPC endpoint fails TLS verification, stop.
+
+```bash
+export PATH="$HOME/.foundry/bin:$PATH"
+export QEEP_MAINNET_RPC_URL=https://rpc.mainnet.chain.robinhood.com
+export EXPECTED_CHAIN_ID=4663
+export DEPLOYER=<deployer address>
+
+# 1. Safe (2-of-3, plain accounts; the deployer is not an owner)
+export SAFE_OWNERS=<owner 1>,<owner 2>,<owner 3> SAFE_THRESHOLD=2 SAFE_SALT_NONCE=4663
+forge script script/CreateSafe.s.sol --rpc-url robinhood_mainnet --sender $DEPLOYER
+export EXPECTED_SAFE_ADDRESS=<Safe from the dry run>
+ALLOW_MAINNET_BROADCAST=1 forge script script/CreateSafe.s.sol --rpc-url robinhood_mainnet \
+  --account qeep-mainnet-deployer --sender $DEPLOYER --broadcast --slow
+
+# 2. Factory, from a clean and committed worktree
+export QEEP_FACTORY_OWNER=$EXPECTED_SAFE_ADDRESS QEEP_BETA_GATE=true
+export QEEP_ETH_CAP_WEI=<approved cap> QEEP_CAP_UNTIL=<approved expiry, Unix seconds>
+export QEEP_COMMIT=$(git rev-parse --short HEAD)
+forge script script/Deploy.s.sol --rpc-url robinhood_mainnet --sender $DEPLOYER
+export EXPECTED_FACTORY_ADDRESS=<factory from the dry run>
+ALLOW_MAINNET_BROADCAST=1 forge script script/Deploy.s.sol --rpc-url robinhood_mainnet \
+  --account qeep-mainnet-deployer --sender $DEPLOYER --broadcast --slow
+
+# 3. Verification: read-only on chain, then the sources through the explorer's web page
+FACTORY_ADDRESS=$EXPECTED_FACTORY_ADDRESS SAFE_ADDRESS=$EXPECTED_SAFE_ADDRESS EXPECTED_GATE=true \
+  EXPECTED_ETH_CAP_WEI=$QEEP_ETH_CAP_WEI EXPECTED_CAP_UNTIL=$QEEP_CAP_UNTIL \
+  forge script script/VerifyDeployment.s.sol --rpc-url robinhood_mainnet
+scripts/verification-input.sh $EXPECTED_FACTORY_ADDRESS $EXPECTED_SAFE_ADDRESS true $QEEP_ETH_CAP_WEI $QEEP_CAP_UNTIL
+```
+
+### Safe actions
+
+`SAFE_ACTION` is `setAllowed`, `setBetaCap`, `setBetaGate`, `setDefaultAssets`, or `swapOwner`; the inputs of each are
+listed at the top of `script/SafeAction.s.sol`. Example:
+
+```bash
+export SAFE_ADDRESS=<Safe> FACTORY_ADDRESS=<factory>
+export SAFE_ACTION=setAllowed CREATOR_ADDRESS=<smoke test wallet> CREATOR_ALLOWED=true
+# 1. Check and simulate; prints the calldata, the Safe nonce, and safeTxHash
+forge script script/SafeAction.s.sol --rpc-url robinhood_mainnet --sender $DEPLOYER
+# 2. Two owners sign the hash
+cast wallet sign --no-hash <safeTxHash> --account <owner keystore>
+# 3. Simulate with the signatures, then broadcast
+export SAFE_NONCE=<Safe nonce> SAFE_SIGNATURES=<signature 1>,<signature 2>
+forge script script/SafeAction.s.sol --rpc-url robinhood_mainnet --sender $DEPLOYER
+ALLOW_MAINNET_BROADCAST=1 forge script script/SafeAction.s.sol --rpc-url robinhood_mainnet \
+  --account qeep-mainnet-deployer --sender $DEPLOYER --broadcast --slow
+unset SAFE_NONCE SAFE_SIGNATURES
+```
+
+Go-live order: `setBetaCap` with the final values first, then `setBetaGate` with `GATE_ENABLED=false`. The script
+refuses to open the gate without an active cap. A cap change applies only to vaults created after it.
+
+`script/SmokeTest.s.sol` uses a public test Q-Key and refuses the real mainnet. The mainnet smoke test runs in the app.
+
 ## Gas (AC-37, local)
 
-Measured with `forge test --match-contract GasTest` (`snapshots/GasTest.json`), solc 0.8.28, optimizer 200 runs, EVM `shanghai`. Figures are EVM execution gas of the call. They exclude the 21,000 base cost, calldata gas, and the Arbitrum Orbit L1 data fee, which is measured on chain 46630 in step 3.5. A Q-Key action carries about 2.5 KB of calldata (`spill`: 2,532 bytes, `requestWithdraw`: 2,660 bytes).
+Measured with `forge test --match-contract GasTest` (`snapshots/GasTest.json`), solc 0.8.28, optimizer 200 runs, EVM `shanghai`. Figures are EVM execution gas of the call. They exclude the 21,000 base cost, calldata gas, and the Arbitrum Orbit L1 data fee, which was 0 on chain 46630 and is about 1.1 gas per calldata byte on chain 4663. A Q-Key action carries about 2.5 KB of calldata (`spill`: 2,532 bytes, `requestWithdraw`: 2,660 bytes).
 
 | Action | Gas |
 | --- | ---: |
-| `createVault` (2 Timekeepers, 1 default asset) | 342,146 |
+| `createVault` (2 Timekeepers, 1 default asset) | 364,526 |
 | Deposit ETH (`receive`) | 27,328 |
 | `requestWithdraw` ETH (WOTS+ verification, first request) | 342,914 |
 | `requestWithdraw` ERC-20 (WOTS+ verification) | 282,357 |
@@ -133,19 +205,24 @@ Measured with `forge test --match-contract GasTest` (`snapshots/GasTest.json`), 
 | `cancelChange` with the Q-Key | 224,225 |
 | `cancelChangeByAddress` (cancel-only) | 52,879 |
 | `applyDueChanges` (ROOT) | 69,060 |
-| `addAsset` | 291,581 |
+| `addAsset` | 284,762 |
 
 Notes:
 - ETH deposits from contracts that forward only the 2,300 gas stipend (`transfer`, `send`) fail, because `receive` reads the beta cap and emits `EthReceived`. Deposits with `call` work.
 - Before each registered asset, `spill` requires about 233,000 gas to remain (two calls capped at `SPILL_TRANSFER_GAS = 100,000`, plus the 63/64 rule and overhead). With less gas it reverts as a whole (`InsufficientGas`), so a relayer cannot consume the signature while starving the transfers.
 
-## Verified results (local, December 11, 2026)
+## Verified results (local, December 25, 2026)
 
-- `forge test`: 60 passed, 0 failed (unit, fuzz, invariant, vectors, gas).
-- `FOUNDRY_PROFILE=ci forge test`: 60 passed; fuzz 10,000 runs; invariants 256 runs, 32,768 calls each.
-- `forge coverage` (`contracts/src`): lines 98.92%, statements 98.44%, branches 95.65%, functions 100%.
-- `Deploy.s.sol` against local anvil (chain 31337, unlocked dev account): factory and implementation deployed, record written.
+- `forge test`: 65 passed, 0 failed; the mainnet fork suite is skipped without `FORK_RPC_URL`.
+- `FOUNDRY_PROFILE=ci forge test`: 65 passed; fuzz 10,000 runs; invariants 256 runs, 32,768 calls each.
+- `forge coverage` (`contracts/src`): lines 98.96%, statements 98.46%, branches 95.70%, functions 100%.
+- `QVault` runtime bytecode is identical to the implementation deployed on 46630.
+- `script/fork-rehearsal.sh` on a fork of 4663: passed, including every refused broadcast.
+- `test/MainnetFork.t.sol`: request, execute, and Spill pass with WETH, USDG, TSLA, NVDA, and SPY. One transfer costs
+  58,483 to 77,467 gas including the 21,000 base cost, below `SPILL_TRANSFER_GAS`.
+- `CreateSafe.s.sol` simulated against 4663 without a broadcast: about 407,000 gas, 0.000016 ETH. `Deploy.s.sol` needs an
+  existing Safe, so before step 3.6.5 it is only tested on the fork.
 
-## Known lint notes for the internal audit (P4)
+## Known lint notes
 
-`forge build` reports `block-timestamp` (intended: the vault is a time lock), `reentrancy-events` on functions whose only "external call" is internal library code (false positive), and `uninitialized-local` for variables assigned in assembly. They are recorded here for the internal audit checklist and not suppressed.
+`forge build` reports `block-timestamp` (intended: the vault is a time lock), `reentrancy-events` on functions whose only "external call" is internal library code (false positive), and `uninitialized-local` for variables assigned in assembly. Slither 0.11.6 (`src/` only, December 25, 2026) reports no high finding: its three medium notes are strict comparisons with 0 and `false` on internal state, and the low ones are the same timestamp and event-order notes. Nothing is suppressed.

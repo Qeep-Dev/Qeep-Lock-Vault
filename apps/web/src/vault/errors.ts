@@ -33,6 +33,7 @@ const ERROR_COPY: Record<string, string> = {
   InsufficientGas: 'Not enough gas was sent for Emergency Spill. Try again.',
   EthCapExceeded: 'This deposit is above the beta cap.',
   NotAllowed: 'This wallet is not on the beta allowlist.',
+  RootAlreadyUsed: 'This Q-Key already created a vault. Create a new Q-Key for another vault.',
   InvalidParams: 'The vault rejected these values.',
 };
 

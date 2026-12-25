@@ -17,6 +17,8 @@ contract QVaultFactory is Ownable2Step, IQErrors {
     mapping(address creator => bool) public allowed;
     uint256 public ethCap; // DR-20/DR-46: copied into new vaults
     uint64 public capUntil;
+    /// @notice Roots that already created a vault here. One Q-Key tree creates one vault (DR-72).
+    mapping(bytes32 root => bool) public rootUsed;
     address[] private _defaultAssets;
 
     event VaultCreated(
@@ -34,9 +36,15 @@ contract QVaultFactory is Ownable2Step, IQErrors {
     event BetaCapSet(uint256 ethCap, uint64 capUntil);
     event DefaultAssetsSet(address[] assets);
 
-    constructor(address owner_, address[] memory defaultAssets_) Ownable(owner_) {
+    /// @param betaGate_ Gate state from the first block, so there is no window between deployment and `setBetaGate`.
+    /// @param ethCap_ ETH balance cap copied into each new vault while `capUntil_` is in the future.
+    constructor(address owner_, address[] memory defaultAssets_, bool betaGate_, uint256 ethCap_, uint64 capUntil_)
+        Ownable(owner_)
+    {
         implementation = address(new QVault());
         _setDefaultAssets(defaultAssets_);
+        _setBetaGate(betaGate_);
+        _setBetaCap(ethCap_, capUntil_);
     }
 
     function createVault(
@@ -48,6 +56,8 @@ contract QVaultFactory is Ownable2Step, IQErrors {
         address[] calldata timekeepers
     ) external returns (address vault) {
         if (betaGate && !allowed[msg.sender]) revert NotAllowed();
+        if (rootUsed[root]) revert RootAlreadyUsed();
+        rootUsed[root] = true;
         vault = Clones.clone(implementation);
         QVault(payable(vault))
             .initialize(
@@ -71,8 +81,7 @@ contract QVaultFactory is Ownable2Step, IQErrors {
     }
 
     function setBetaGate(bool enabled) external onlyOwner {
-        betaGate = enabled;
-        emit BetaGateSet(enabled);
+        _setBetaGate(enabled);
     }
 
     function setAllowed(address creator, bool ok) external onlyOwner {
@@ -81,13 +90,22 @@ contract QVaultFactory is Ownable2Step, IQErrors {
     }
 
     function setBetaCap(uint256 ethCap_, uint64 capUntil_) external onlyOwner {
-        ethCap = ethCap_;
-        capUntil = capUntil_;
-        emit BetaCapSet(ethCap_, capUntil_);
+        _setBetaCap(ethCap_, capUntil_);
     }
 
     function setDefaultAssets(address[] calldata assets) external onlyOwner {
         _setDefaultAssets(assets);
+    }
+
+    function _setBetaGate(bool enabled) private {
+        betaGate = enabled;
+        emit BetaGateSet(enabled);
+    }
+
+    function _setBetaCap(uint256 ethCap_, uint64 capUntil_) private {
+        ethCap = ethCap_;
+        capUntil = capUntil_;
+        emit BetaCapSet(ethCap_, capUntil_);
     }
 
     function _setDefaultAssets(address[] memory assets) private {

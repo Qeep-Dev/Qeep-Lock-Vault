@@ -159,4 +159,5 @@ interface IQErrors {
     error InsufficientGas();
     error EthCapExceeded();
     error NotAllowed();
+    error RootAlreadyUsed();
 }

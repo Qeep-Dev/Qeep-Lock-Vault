@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.28;
 
-import {Script} from "forge-std/Script.sol";
-import {VmSafe} from "forge-std/Vm.sol";
+import {GuardedScript} from "./GuardedScript.sol";
 import {QVault} from "../src/QVault.sol";
 import {QVaultFactory} from "../src/QVaultFactory.sol";
 import {QConst, Action, ActionType, ChangeKind, QSig, Request, RequestStatus} from "../src/QTypes.sol";
@@ -20,7 +19,7 @@ import {QKeySigner} from "../test/helpers/QKeySigner.sol";
 /// The broadcaster (`--account`) is the vault creator, cancel-only address, Timekeeper, and executor.
 /// Env: SMOKE_STAGE, SMOKE_BACKUP (Backup address, must differ from the broadcaster).
 /// State: deployments/<chainId>-smoke.json (a simulation writes an ignored *.dry-run.json instead).
-contract SmokeTest is Script {
+contract SmokeTest is GuardedScript {
     uint256 internal constant DEPOSIT = 0.0002 ether;
     uint256 internal constant AMOUNT = 0.00005 ether;
     uint64 internal constant FLAG_EXTENSION = 60; // seconds
@@ -29,7 +28,10 @@ contract SmokeTest is Script {
     QVault internal vault;
 
     function run() external {
-        require(block.chainid != 4663, "Mainnet is deferred (Phase 3 step 3.6)");
+        _guardChain();
+        // The Q-Key is public, so on mainnet this runs only against a local anvil fork. The mainnet smoke test uses the
+        // app with a private Q-Key.
+        require(block.chainid != MAINNET || _isAnvil(), "mainnet: the public test Q-Key is refused");
         uint256 stage = vm.envUint("SMOKE_STAGE");
         key = new QKeySigner("a"); // local only, never broadcast
         require(key.root() == key.vectorRoot(), "test vector root mismatch");
@@ -41,7 +43,7 @@ contract SmokeTest is Script {
     // ---- stage 1 ------------------------------------------------------------------------------
 
     function _stage1() internal {
-        string memory dep = vm.readFile(_path(".json"));
+        string memory dep = vm.readFile(_recordPath("", false));
         QVaultFactory factory = QVaultFactory(vm.parseJsonAddress(dep, ".factory"));
         address backup = vm.envAddress("SMOKE_BACKUP");
         address me = msg.sender;
@@ -88,13 +90,13 @@ contract SmokeTest is Script {
         vm.serializeUint(k, "executeRequestId", keep);
         vm.serializeUint(k, "executeAfter", r.executeAfter);
         string memory json = vm.serializeString(k, "qkey", "PUBLIC test seed qkey-a (dust only)");
-        vm.writeJson(json, _path(_broadcasting() ? "-smoke.json" : "-smoke.dry-run.json"));
+        vm.writeJson(json, _recordPath("-smoke", true));
     }
 
     // ---- stage 2 ------------------------------------------------------------------------------
 
     function _stage2() internal {
-        string memory s = vm.readFile(_path("-smoke.json"));
+        string memory s = vm.readFile(_recordPath("-smoke", false));
         vault = QVault(payable(vm.parseJsonAddress(s, ".vault")));
         address backup = vm.parseJsonAddress(s, ".backup");
         uint256 id = vm.parseJsonUint(s, ".executeRequestId");
@@ -150,13 +152,5 @@ contract SmokeTest is Script {
         while (vault.isLeafUsed(leaf)) ++leaf;
         require(leaf < QConst.FIRST_RESERVED_LEAF || a.actionType == uint8(ActionType.SPILL), "out of normal leaves");
         return key.sign(a, leaf);
-    }
-
-    function _broadcasting() internal view returns (bool) {
-        return vm.isContext(VmSafe.ForgeContext.ScriptBroadcast);
-    }
-
-    function _path(string memory suffix) internal view returns (string memory) {
-        return string.concat(vm.projectRoot(), "/../deployments/", vm.toString(block.chainid), suffix);
     }
 }

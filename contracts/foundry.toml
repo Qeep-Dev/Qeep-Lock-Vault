@@ -1,5 +1,5 @@
 # QEEP contracts (DR-36): solc pinned, no via_ir so `forge coverage` keeps working,
-# EVM target kept at shanghai until DR-40 confirms Cancun opcodes on chain 46630.
+# EVM target shanghai: the contracts use no Cancun opcode (DR-36).
 [profile.default]
 src = "src"
 test = "test"
@@ -25,6 +25,7 @@ fs_permissions = [
 # Endpoints come from the caller's environment (services/.env.local), never from this file.
 [rpc_endpoints]
 robinhood_testnet = "${QEEP_TESTNET_RPC_URL}"
+robinhood_mainnet = "${QEEP_MAINNET_RPC_URL}"
 
 [fuzz]
 runs = 512
