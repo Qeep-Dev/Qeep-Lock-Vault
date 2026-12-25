@@ -3,7 +3,7 @@
   "build": {
     "builder": "RAILPACK",
     "buildCommand": "node --version",
-    "watchPatterns": ["services/indexer/**", "services/db/**", "packages/abi/**", "pnpm-lock.yaml", "package.json"]
+    "watchPatterns": ["services/indexer/**", "services/db/**", "packages/abi/**", "deployments/**", "pnpm-lock.yaml", "package.json"]
   },
   "deploy": {
     "startCommand": "pnpm --filter @qeep/indexer exec tsx src/cli.ts run",

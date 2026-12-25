@@ -19,6 +19,9 @@ const PROHIBITED = [
   /robinhood('s)? (official|partner)/i,
   /guaranteed (safe|secure|returns?)/i,
   /risk[- ]free/i,
+  /\baudited\b/i,
+  /\b(external|independent|third[- ]party|security) (audit|review)/i,
+  /bug bounty/i,
 ];
 const EXT = /\.(tsx?|jsx?|mjs|css|html|json|svg|txt|xml|webmanifest)$/;
 

@@ -1,10 +1,19 @@
+import { existsSync, readFileSync } from 'node:fs';
 import type { NextConfig } from 'next';
 import { staticCsp } from './src/config/csp';
+import { resolveDeployment } from './src/config/deployment';
 
 const noindex = [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }];
 const indexable = process.env.NEXT_PUBLIC_ALLOW_INDEXING === 'true' && /^https:\/\//.test(process.env.NEXT_PUBLIC_SITE_URL || '');
 
+/** Factory of this build's network. Stops the build when testnet and mainnet values are mixed. */
+const deployment = resolveDeployment(process.env, (id) => {
+  const file = new URL(`../../deployments/${id}.json`, import.meta.url);
+  return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
+});
+
 const nextConfig: NextConfig = {
+  env: { QEEP_DEPLOYMENT: JSON.stringify(deployment) },
   // A second output directory lets the indexable production configuration be built and checked side by side.
   distDir: process.env.NEXT_DIST_DIR || '.next',
   reactStrictMode: true,

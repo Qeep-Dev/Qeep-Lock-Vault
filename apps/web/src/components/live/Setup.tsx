@@ -12,10 +12,12 @@ import { getQKey, updateQKey, type StoredQKey } from '@/vault/qkey-store';
 import { UserError } from '@/vault/errors';
 import { nameProblem } from './VaultName';
 import { MAX_NAME, cleanName, saveName } from '@/vault/names';
+import { ethRoom, readCreationRules } from '@/vault/reads';
 import { readClient } from '@/vault/wagmi';
 import { APPROVED } from './copy';
-import { DRIPS, NetworkBanners, TxProgress, checkAddress, dripLabel, short, useCanWrite } from './kit';
+import { DRIPS, NetworkBanners, TxProgress, checkAddress, day, dripLabel, fmtAmount, short, useCanWrite } from './kit';
 import { vaultHref } from './LiveHome';
+import { CreationGate } from './CreationGate';
 import { NewQKey } from './NewQKey';
 
 const STEPS = ['Q-Key', 'Back up', 'Default Drip', 'Addresses', 'Timekeepers', 'Review'] as const;
@@ -55,13 +57,20 @@ export function Setup() {
   const [name, setName] = useState('');
   const [nameErr, setNameErr] = useState('');
   const [tx, setTx] = useState<TxStageEvent | null>(null);
+  const [limit, setLimit] = useState('');
+  useEffect(() => {
+    if (step !== 5) return;
+    readCreationRules()
+      .then((r) => setLimit(ethRoom(0n, r.ethCap, r.capUntil, BigInt(Math.floor(Date.now() / 1000))) === null ? 'None' : `${fmtAmount(r.ethCap, 18)} ETH until ${day(r.capUntil)}`))
+      .catch(() => setLimit(''));
+  }, [step]);
 
   // Resume an interrupted setup (UF-04 failure: "Not deployed").
   useEffect(() => {
     const id = params.get('resume');
     if (!id) return;
     getQKey(id).then(async (k) => {
-      if (!k || (k.status !== 'not-deployed' && k.status !== 'deploying')) return;
+      if (!k || k.chainId !== LIVE_NETWORK?.chain.id || (k.status !== 'not-deployed' && k.status !== 'deploying')) return;
       setStored(k);
       if (k.draft) {
         setDrip(BigInt(k.draft.defaultDrip));
@@ -173,16 +182,18 @@ export function Setup() {
       <Stepper at={step} />
 
       {step < 2 && (
-        <NewQKey
-          keyEpoch={0n}
-          status="not-deployed"
-          vaults={[]}
-          onPhase={setStep}
-          onReady={(k) => {
-            setStored(k);
-            setStep(2);
-          }}
-        />
+        <CreationGate>
+          <NewQKey
+            keyEpoch={0n}
+            status="not-deployed"
+            vaults={[]}
+            onPhase={setStep}
+            onReady={(k) => {
+              setStored(k);
+              setStep(2);
+            }}
+          />
+        </CreationGate>
       )}
 
       {step === 2 && (
@@ -314,6 +325,12 @@ export function Setup() {
               <dt>Default Drip</dt>
               <dd>{dripLabel(drip)}</dd>
             </div>
+            {limit && (
+              <div>
+                <dt>ETH limit</dt>
+                <dd>{limit}</dd>
+              </div>
+            )}
             <div>
               <dt>Backup address</dt>
               <dd className="addr">{backupAddr}</dd>

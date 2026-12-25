@@ -1,21 +1,21 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import type { Address, Hex } from 'viem';
-import { LeafJournal, StaleKeyError, syncAfterRestore, viemVaultReader, type JournalState } from '@qeep/sdk';
-import { WrongPassphraseError, type QKeyBackupV1 } from '@qeep/sdk/storage';
-import { LIVE_NETWORK } from '@/vault/chain';
+import { LeafJournal, StaleKeyError, maxUsedOnChain, syncAfterRestore, viemVaultReader, type JournalState } from '@qeep/sdk';
+import { WrongPassphraseError, backupChainId, type QKeyBackupV1 } from '@qeep/sdk/storage';
+import { LIVE_NETWORK, networkName } from '@/vault/chain';
 import { UserError, explainError } from '@/vault/errors';
 import { journalFor } from '@/vault/actions';
 import { getQKey, idbJournalStore, putQKey, qkeyId, type StoredQKey } from '@/vault/qkey-store';
-import { findRotatedRoot, findVaultsByRoot } from '@/vault/reads';
+import { findVaultsForRoot, type VaultMatch } from '@/vault/reads';
 import { adoptUnlocked } from '@/vault/session';
 import { readClient } from '@/vault/wagmi';
 import type { TreeWorkerOut } from '@/vault/tree.worker';
 import { treeFromLeaves } from '@qeep/sdk';
 import { APPROVED } from './copy';
-import { NetworkBanners, short, when } from './kit';
+import { NetworkBanners, dripLabel, short, when } from './kit';
 import { openBackup } from '@/vault/passphrase';
 import { Loader } from './Loader';
 import { PassphraseInput } from './PassphraseInput';
@@ -57,13 +57,41 @@ function mergeJournal(a: JournalState | null, b: JournalState | null, root: Hex,
   return base;
 }
 
+/** What a decrypted backup needs until the user has chosen its vault. The seed is wiped after that. */
+interface Opened {
+  file: QKeyBackupV1;
+  seed: Uint8Array;
+  journal: JournalState | null;
+  tree: { root: Hex; pubSeed: Hex; leaves: Hex[] };
+}
+
 /** /app/restore (UF-06). */
 export function Restore() {
   const fileRef = useRef<HTMLInputElement>(null);
+  const opened = useRef<Opened | null>(null);
   const [pass, setPass] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState('');
-  const [found, setFound] = useState<Address[] | null>(null);
+  const [matches, setMatches] = useState<VaultMatch[] | null>(null);
+  const [queuedNote, setQueuedNote] = useState('');
+  const [found, setFound] = useState<Address | null>(null);
+  const chooseRef = useRef<HTMLHeadingElement>(null);
+
+  const forget = () => {
+    opened.current?.seed.fill(0);
+    opened.current = null;
+    setMatches(null);
+  };
+  useEffect(() => () => void opened.current?.seed.fill(0), []);
+  useEffect(() => {
+    if (matches) chooseRef.current?.focus();
+  }, [matches]);
+
+  function fail(x: unknown) {
+    if (x instanceof WrongPassphraseError) setErr('The passphrase is wrong or the file is damaged.');
+    else if (x instanceof StaleKeyError) setErr('This Q-Key is no longer the active key of its vault. The root was rotated; restore the newer Q-Key backup.');
+    else setErr(explainError(x));
+  }
 
   async function onRestore(e: React.FormEvent) {
     e.preventDefault();
@@ -72,6 +100,7 @@ export function Restore() {
     if (!LIVE_NETWORK) return;
     setErr('');
     setFound(null);
+    forget();
     let seed: Uint8Array | null = null;
     try {
       setBusy('Decrypting the Q-Key backup…');
@@ -83,33 +112,48 @@ export function Restore() {
         throw new UserError('This file is not a Q-Key backup.');
       }
       if (!file || typeof file !== 'object') throw new UserError('This file is not a Q-Key backup.');
+      // The chain id is part of the encrypted file's header, so an edited one does not decrypt.
+      if (file.version === 1 && backupChainId(file) !== LIVE_NETWORK.chain.id)
+        throw new UserError(`This Q-Key backup belongs to ${networkName(backupChainId(file))}. A Q-Key works on one network only, so it cannot be used on ${LIVE_NETWORK.name}.`);
       const secret = await openBackup(file, pass);
       seed = secret.seed;
       setBusy('Deriving 1,024 one-time keys (0%)');
       const tree = await deriveInWorker(seed, (p) => setBusy(`Deriving 1,024 one-time keys (${p}%)`));
       setBusy('Looking up vaults that use this Q-Key…');
-      let vaults = await findVaultsByRoot(tree.root);
-      if (!vaults.length) {
-        const rotated = await findRotatedRoot(tree.root, tree.pubSeed);
-        vaults = rotated.filter((r) => r.effectiveAt === null).map((r) => r.vault);
-        const queued = rotated.find((r) => r.effectiveAt !== null);
-        if (!vaults.length && queued) {
-          setErr(`This is the new Q-Key of vault ${short(queued.vault)}. It becomes active on ${when(queued.effectiveAt!)}. Until then, use the current Q-Key; restore this file after that date.`);
-          return;
-        }
-      }
-      if (!vaults.length) {
-        setErr('No vault uses this Q-Key on this network.');
+      const { active, queued } = await findVaultsForRoot(tree.root, tree.pubSeed);
+      const later = queued.map((q) => `This is the new Q-Key of vault ${short(q.vault)}. It becomes active on ${when(q.effectiveAt)}. Until then, use the current Q-Key; restore this file after that date.`);
+      if (!active.length) {
+        setErr(later[0] ?? 'No vault uses this Q-Key on this network.');
         return;
       }
-      setBusy('Syncing one-time keys from the chain…');
+      setQueuedNote(later.join(' '));
+      opened.current = { file, seed, journal: secret.journal, tree };
+      seed = null;
+      setMatches(active);
+    } catch (x) {
+      fail(x);
+    } finally {
+      seed?.fill(0);
+      setBusy('');
+      setPass('');
+    }
+  }
+
+  /** Stores the Q-Key for the vault the user recognized. The other matches are never opened with it. */
+  async function onChoose(vault: Address) {
+    const o = opened.current;
+    if (!o || !LIVE_NETWORK || !matches) return;
+    setErr('');
+    setBusy('Syncing one-time keys from the chain…');
+    try {
+      const { tree } = o;
       const id = qkeyId(LIVE_NETWORK.chain.id, tree.root);
-      const reader = viemVaultReader(readClient(), vaults[0]);
+      const reader = viemVaultReader(readClient(), vault);
       const chain = await reader.state();
       const existing = await getQKey(id);
       const store = idbJournalStore(id);
       // Signed-but-unsent payloads from either source are treated as used: never re-signed (DR-05, DR-06).
-      await store.save(mergeJournal(await store.load(), secret.journal, tree.root, chain.keyEpoch));
+      await store.save(mergeJournal(await store.load(), o.journal, tree.root, chain.keyEpoch));
       const rec: StoredQKey = {
         id,
         chainId: LIVE_NETWORK.chain.id,
@@ -117,25 +161,25 @@ export function Restore() {
         pubSeed: tree.pubSeed,
         leaves: tree.leaves,
         keyEpoch: chain.keyEpoch.toString(),
-        sealed: file,
+        sealed: o.file,
         status: 'deployed',
-        vaults: [...new Set([...(existing?.vaults ?? []), ...vaults])],
+        vaults: [vault],
         backupConfirmedAt: existing?.backupConfirmedAt ?? new Date().toISOString(),
         createdAt: existing?.createdAt ?? new Date().toISOString(),
       };
-      await putQKey(rec);
       const tr = treeFromLeaves(tree.pubSeed, tree.leaves);
-      for (const v of vaults) await syncAfterRestore(viemVaultReader(readClient(), v), journalFor(rec), tr);
-      adoptUnlocked(id, seed, tr);
-      setFound(vaults);
+      const journal = journalFor(rec);
+      await syncAfterRestore(reader, journal, tr);
+      // A key spent on any vault that names this Q-Key stays spent.
+      for (const m of matches) if (m.vault !== vault) await journal.applyRestoreFloor(await maxUsedOnChain(viemVaultReader(readClient(), m.vault)));
+      await putQKey(rec);
+      adoptUnlocked(id, o.seed, tr);
+      forget();
+      setFound(vault);
     } catch (x) {
-      if (x instanceof WrongPassphraseError) setErr('The passphrase is wrong or the file is damaged.');
-      else if (x instanceof StaleKeyError) setErr('This Q-Key is no longer the active key of its vault. The root was rotated; restore the newer Q-Key backup.');
-      else setErr(explainError(x));
+      fail(x);
     } finally {
-      seed?.fill(0);
       setBusy('');
-      setPass('');
     }
   }
 
@@ -151,7 +195,7 @@ export function Restore() {
       <p className="note note--warn" style={{ marginBottom: 16 }}>
         <b>{APPROVED.oneDevice}</b> Treat the old device as inactive. This device skips ahead of every key the backup or the chain has used.
       </p>
-      <form className="card" onSubmit={onRestore} noValidate aria-labelledby="rT">
+      <form className="card" onSubmit={onRestore} noValidate aria-labelledby="rT" hidden={!!matches}>
         <h2 className="card__title" id="rT">
           Q-Key backup
         </h2>
@@ -184,25 +228,93 @@ export function Restore() {
           </button>
         </div>
       </form>
+      {matches && (
+        <section className="card" style={{ marginTop: 16 }} aria-labelledby="mT" data-testid="vault-matches">
+          <h2 className="card__title" id="mT" ref={chooseRef} tabIndex={-1}>
+            Is this your vault?
+          </h2>
+          <p className="card__sub">Anyone can create a vault that names your Q-Key, with settings you did not choose. Continue only if you recognize the backup address: Emergency Spill sends everything there.</p>
+          {matches.length > 1 && (
+            <p className="note note--warn">
+              <b>{matches.length} vaults name this Q-Key.</b> You created one of them at most. Compare the backup address and the creation date.
+            </p>
+          )}
+          {queuedNote && <p className="note note--warn">{queuedNote}</p>}
+          {matches.map((m) => (
+            <div className="vmatch" key={m.vault} data-testid={`match-${m.vault.toLowerCase()}`}>
+              <dl className="summary">
+                <div>
+                  <dt>Vault</dt>
+                  <dd className="addr">{m.vault}</dd>
+                </div>
+                <div>
+                  <dt>Backup address</dt>
+                  <dd className="addr">{m.backup}</dd>
+                </div>
+                <div>
+                  <dt>Created</dt>
+                  <dd>{new Date(Number(m.createdAt) * 1000).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</dd>
+                </div>
+                <div>
+                  <dt>Created by wallet</dt>
+                  <dd className="addr">{m.creator}</dd>
+                </div>
+                <div>
+                  <dt>Cancel-only</dt>
+                  <dd className="addr">{m.cancelAddr ?? 'None'}</dd>
+                </div>
+                <div>
+                  <dt>Timekeepers</dt>
+                  <dd>{m.timekeepers.length ? m.timekeepers.map((t) => <span key={t} className="addr" style={{ display: 'block' }}>{t}</span>) : 'None'}</dd>
+                </div>
+                <div>
+                  <dt>Default Drip</dt>
+                  <dd>{dripLabel(m.defaultDrip)}</dd>
+                </div>
+              </dl>
+              <div className="formfoot">
+                <button className="btn btn--navy btn--sm" type="button" disabled={!!busy} onClick={() => void onChoose(m.vault)}>
+                  This is my vault
+                </button>
+              </div>
+            </div>
+          ))}
+          {err && (
+            <p className="field__error" role="alert">
+              {err}
+            </p>
+          )}
+          {busy && <Loader size="card" title={busy} />}
+          <button
+            className="btn btn--quiet btn--sm"
+            type="button"
+            disabled={!!busy}
+            onClick={() => {
+              forget();
+              setErr('Nothing was restored. Do not send funds to a vault you do not recognize.');
+            }}
+          >
+            {matches.length > 1 ? 'None of these is mine' : 'This is not mine'}
+          </button>
+        </section>
+      )}
       {found && (
         <section className="card" style={{ marginTop: 16 }} role="status" aria-labelledby="fT">
           <h2 className="card__title" id="fT">
             Q-Key restored
           </h2>
           <ul className="roles">
-            {found.map((v) => (
-              <li className="role" key={v}>
-                <div className="role__who">
-                  <div>
-                    <b className="num">{short(v)}</b>
-                    <p>This Q-Key controls this vault.</p>
-                  </div>
+            <li className="role">
+              <div className="role__who">
+                <div>
+                  <b className="num">{short(found)}</b>
+                  <p>This Q-Key controls this vault.</p>
                 </div>
-                <Link className="btn btn--navy btn--sm" href={vaultHref(v)}>
-                  Open vault
-                </Link>
-              </li>
-            ))}
+              </div>
+              <Link className="btn btn--navy btn--sm" href={vaultHref(found)}>
+                Open vault
+              </Link>
+            </li>
           </ul>
         </section>
       )}

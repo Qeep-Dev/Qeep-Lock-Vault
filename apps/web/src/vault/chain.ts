@@ -1,71 +1,106 @@
 /*
- * Live network configuration (P3 step 3.5). Public chain facts come from the DR-40 research record
- * (CLAUDE.md section 10.5); the factory address comes from deployments/<chainId>.json.
+ * Live network configuration. Public chain facts come from the DR-40 research records (CLAUDE.md sections 10.5 and
+ * 10.6). next.config.ts resolves the factory from deployments/<chainId>.json at build time (config/deployment.ts), so
+ * a build knows one network only.
  *
  * `NEXT_PUBLIC_CHAIN_ID=31337` with `NEXT_PUBLIC_RPC_URL` and `NEXT_PUBLIC_FACTORY_ADDRESS` points the app at a
- * local anvil node for end-to-end tests. Mainnet (4663) is not configured while step 3.6 is deferred (DR-67).
+ * local anvil node for end-to-end tests.
  */
 import { defineChain, getAddress, type Address, type Chain } from 'viem';
-import testnet from '../../../../deployments/46630.json';
+import { MAINNET_ID, TESTNET_ID, isLocalUrl, type Deployment } from '@/config/deployment';
 
 export interface LiveNetwork {
   chain: Chain;
   name: string;
+  /** Endpoint of the app's own reads. The wallet gets the public endpoint from `chain`. */
   rpcUrl: string;
   explorer: string | null;
+  /** The explorer's API answers browsers, so token icons can come from it. */
+  explorerApi: boolean;
   factory: Address;
-  /** First block the factory could have emitted VaultCreated in (RPC log fallback for restore). */
+  /** First block the factory could have emitted VaultCreated in (log search for restore). */
   fromBlock: bigint;
 }
 
+interface KnownNetwork {
+  name: string;
+  chainName: string;
+  rpc: string;
+  explorer: string;
+  explorerApi: boolean;
+  testnet: boolean;
+}
+
+const KNOWN: Record<number, KnownNetwork> = {
+  [MAINNET_ID]: {
+    name: 'Robinhood Chain',
+    chainName: 'Robinhood Chain',
+    rpc: 'https://rpc.mainnet.chain.robinhood.com',
+    explorer: 'https://robinhoodchain.blockscout.com',
+    explorerApi: false,
+    testnet: false,
+  },
+  [TESTNET_ID]: {
+    name: 'Robinhood Chain testnet',
+    chainName: 'Robinhood Chain Testnet',
+    rpc: 'https://rpc.testnet.chain.robinhood.com',
+    explorer: 'https://explorer.testnet.chain.robinhood.com',
+    explorerApi: true,
+    testnet: true,
+  },
+};
+
+/** Largest block range of one log search. Both public endpoints refuse more than 10,000,000 blocks. */
+export const MAX_LOG_RANGE = 9_000_000n;
+
 const env = {
-  chainId: Number(process.env.NEXT_PUBLIC_CHAIN_ID || '46630'),
+  chainId: Number(process.env.NEXT_PUBLIC_CHAIN_ID || TESTNET_ID),
   rpcUrl: (process.env.NEXT_PUBLIC_RPC_URL || '').trim(),
   explorer: (process.env.NEXT_PUBLIC_EXPLORER_URL || '').trim().replace(/\/+$/, ''),
-  factory: (process.env.NEXT_PUBLIC_FACTORY_ADDRESS || '').trim(),
+  deployment: JSON.parse(process.env.QEEP_DEPLOYMENT || 'null') as Deployment | null,
 };
 
 const MULTICALL3 = '0xcA11bde05977b3631167028862bE2a173976CA11' as const;
+const ETHER = { name: 'Ether', symbol: 'ETH', decimals: 18 };
 
-function robinhoodTestnet(): LiveNetwork {
-  const rpcUrl = env.rpcUrl || 'https://rpc.testnet.chain.robinhood.com';
-  const explorer = env.explorer || 'https://explorer.testnet.chain.robinhood.com';
-  const chain = defineChain({
-    id: 46630,
-    name: 'Robinhood Chain Testnet',
-    nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-    rpcUrls: { default: { http: [rpcUrl] } },
-    blockExplorers: { default: { name: 'Blockscout', url: explorer } },
-    contracts: { multicall3: { address: MULTICALL3 } },
-    testnet: true,
-  });
+function known(k: KnownNetwork, d: Deployment): LiveNetwork {
+  const rpcUrl = env.rpcUrl || k.rpc;
+  const local = isLocalUrl(rpcUrl);
+  const explorer = local ? null : env.explorer || k.explorer;
   return {
-    chain,
-    name: 'Robinhood Chain testnet',
+    chain: defineChain({
+      id: env.chainId,
+      name: k.chainName,
+      nativeCurrency: ETHER,
+      // Wallets store this endpoint. A provider URL of the app stays out of it; a local fork must stay local.
+      rpcUrls: { default: { http: [local ? rpcUrl : k.rpc] } },
+      ...(explorer ? { blockExplorers: { default: { name: 'Blockscout', url: explorer } } } : {}),
+      contracts: { multicall3: { address: MULTICALL3 } },
+      testnet: k.testnet,
+    }),
+    name: local ? `${k.name} (local fork)` : k.name,
     rpcUrl,
     explorer,
-    factory: getAddress(env.factory || testnet.factory),
-    fromBlock: BigInt(testnet.indexerStartBlock),
+    explorerApi: k.explorerApi && !local,
+    factory: getAddress(d.factory),
+    fromBlock: BigInt(d.fromBlock),
   };
 }
 
-function localAnvil(): LiveNetwork | null {
-  if (!env.rpcUrl || !/^0x[0-9a-fA-F]{40}$/.test(env.factory)) return null;
-  const chain = defineChain({
-    id: 31337,
-    name: 'Anvil',
-    nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-    rpcUrls: { default: { http: [env.rpcUrl] } },
-    testnet: true,
-  });
-  return { chain, name: 'Local anvil', rpcUrl: env.rpcUrl, explorer: null, factory: getAddress(env.factory), fromBlock: 0n };
+function localAnvil(d: Deployment): LiveNetwork | null {
+  if (!env.rpcUrl) return null;
+  const chain = defineChain({ id: 31337, name: 'Anvil', nativeCurrency: ETHER, rpcUrls: { default: { http: [env.rpcUrl] } }, testnet: true });
+  return { chain, name: 'Local anvil', rpcUrl: env.rpcUrl, explorer: null, explorerApi: false, factory: getAddress(d.factory), fromBlock: BigInt(d.fromBlock) };
 }
 
 /** The network this build talks to, or null when the build has no live network (Demo). */
-export const LIVE_NETWORK: LiveNetwork | null = env.chainId === 46630 ? robinhoodTestnet() : env.chainId === 31337 ? localAnvil() : null;
+export const LIVE_NETWORK: LiveNetwork | null = !env.deployment ? null : KNOWN[env.chainId] ? known(KNOWN[env.chainId], env.deployment) : env.chainId === 31337 ? localAnvil(env.deployment) : null;
+
+/** Name of a network in messages, also for networks this build does not use. */
+export const networkName = (chainId: number): string => KNOWN[chainId]?.name ?? `chain ${chainId}`;
 
 export const explorerTx = (hash: string): string | null => (LIVE_NETWORK?.explorer ? `${LIVE_NETWORK.explorer}/tx/${hash}` : null);
 export const explorerAddress = (a: string): string | null => (LIVE_NETWORK?.explorer ? `${LIVE_NETWORK.explorer}/address/${a}` : null);
 
-/** The live app runs only in Testnet and Dev builds that have a network. Demo builds keep the honest P1 entry. */
-export const LIVE_ENABLED: boolean = (process.env.NEXT_PUBLIC_QEEP_ENV === 'testnet' || process.env.NEXT_PUBLIC_QEEP_ENV === 'dev') && LIVE_NETWORK !== null;
+/** The live app runs in every build that has a network. Demo builds keep the honest P1 entry. */
+export const LIVE_ENABLED: boolean = LIVE_NETWORK !== null;

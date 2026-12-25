@@ -205,17 +205,17 @@ App components are shared with the landing walkthrough; component changes must b
 
 ## 11. Environment differences
 
-The Demo and Testnet columns are built. The Mainnet beta column is built in step 3.6.3 (CLAUDE.md DR-73).
+All columns are built (`apps/web/src/config/envCopy.ts`).
 
 | Element | Demo | Testnet | Mainnet beta |
 | --- | --- | --- | --- |
 | Action label | `.sim` "Simulation" on every simulated action | None | None |
-| App banner | "Demo vault" in the chip; fictional address note | **(new)** "Testnet. Test assets only, no real value." | **(new)** "Beta. Value per vault is capped." |
+| App banner | "Demo vault" in the chip; fictional address note | **(new)** "Testnet. Test assets only, no real value." | **(new)** "Beta. Start with a small amount." |
 | Network chip | — | "Robinhood Chain testnet" | "Robinhood Chain" |
 | Authorization button | "Authorize with demo Q-Key" | "Authorize with Q-Key" | "Authorize with Q-Key" |
 | Durations | Demo seconds with the text "simulated in N seconds" | Real durations | Real durations |
-| Landing roadmap | "Now: Design prototype" | "Now" on M2 | "Now" on M3 |
-| "QEEP is not" | "Released. This is a design prototype…" | Replaced by testnet copy without review claims (step 3.6.3) | Replaced: "Unlimited. Beta vaults have a value cap…" **(new)** |
+| Landing roadmap | "Now: Design prototype" | "Now" on the testnet step | "Now" on the beta step |
+| "QEEP is not" | "Released. This is a design prototype…" | "Finished. This version runs on a testnet…" | "Finished. This is a beta. New vaults have an ETH limit while it runs…" **(new)** |
 | Footer base | "QEEP design prototype, 2026. Fictional data, no wallet connection, no real transactions." | Testnet copy **(new)** | Beta copy **(new)** |
 | Launch App | `/demo/overview` | `/app` | `/app` |
 | Indexing | Global `noindex` when hosted separately | Global `noindex` | Landing indexed |

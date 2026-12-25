@@ -90,7 +90,8 @@ Each flow names the actor, prerequisites, expected UI, chain state, failure hand
 ### UF-04 — First setup
 - **Actor:** owner.
 - **Prerequisite:** Testnet/Mainnet; wallet connected to the correct chain to pay deployment gas; on the Mainnet beta, the address passes the beta gate.
-- **UI:** stepper `Q-Key → Back up (new) → Default Drip → Addresses → Timekeepers → Review`.
+- **Beta gate:** before a Q-Key is created, the app reads the gate from the factory. A closed gate shows that vault creation is not open to this wallet yet, and no Q-Key is made.
+- **UI:** stepper `Q-Key → Back up (new) → Default Drip → Addresses → Timekeepers → Review`. The review shows the ETH limit of the new vault when one applies.
   1. "Create your Q-Key": a button generates the seed on the device; progress "Deriving 1,024 one-time keys", "Building the Merkle tree", "Root ready" (runs in a Web Worker).
   2. **(new)** "Back up your Q-Key": the app shows a generated passphrase (seven numbered words separated by spaces, Copy, Generate another; DR-18) and asks the user to tick "I saved this passphrase in a safe place", or the user chooses "Use my own passphrase instead"; then download the Q-Key backup file and confirm by selecting the file and re-entering the passphrase. Required text: without the Q-Key and its backup, funds cannot be moved (DR-66).
   3. "Choose a default Drip": 4 presets.
@@ -112,16 +113,16 @@ Each flow names the actor, prerequisites, expected UI, chain state, failure hand
 ### UF-06 — Restoring the Q-Key from a backup (new device)
 - **Actor:** owner.
 - **Prerequisite:** the Q-Key backup file and the passphrase.
-- **UI:** `/app/restore`: choose the file, enter the passphrase, and the app derives the root and looks up vaults with that root through `VaultCreated` (API, falling back to RPC logs). Warning (DR-54): "Use your Q-Key on one device at a time." (DR-17).
+- **UI:** `/app/restore`: choose the file, enter the passphrase, and the app derives the root and looks up vaults with that root on the chain (`VaultCreated` and root changes). Each match is listed with its address, creator, creation date, and Backup address; the user confirms with "This is my vault", and only the confirmed vault is stored (DR-75). Warning (DR-54): "Use your Q-Key on one device at a time." (DR-17).
 - **Chain state:** the leaf bitmap and nonce are synced from the chain; the next leaf is selected per DR-06.
-- **Failure:** wrong passphrase; corrupted file or unknown version; the root matches no vault ("No vault uses this Q-Key on this network." **(new)**).
+- **Failure:** wrong passphrase; corrupted file or unknown version; a backup made for another network, which is refused before the passphrase is used (DR-74); the root matches no vault ("No vault uses this Q-Key on this network." **(new)**).
 - **Reload:** the restored Q-Key is stored encrypted as in UF-05.
 
 ### UF-07 — Deposit
 - **Actor:** anyone.
 - **UI:** Deposit shows the vault address, "Copy address" (text selection fallback: "Address selected"), and a QR code **(new)**. Demo keeps "Simulate deposit" with amount chips.
 - **Chain state:** an ordinary transfer; ETH emits `EthReceived`; ERC-20 is visible from `Transfer` logs to the vault.
-- **Failure:** the wrong network in the sender's wallet is outside the app's control; the UI states the network clearly. Mainnet beta: ETH above the cap reverts; ERC-20 above the cap triggers a warning.
+- **Failure:** the wrong network in the sender's wallet is outside the app's control; the UI states the network clearly. Mainnet beta: Deposit shows the ETH limit and how much still fits, and refuses more; ETH above the limit sent directly reverts. ERC-20 tokens have no limit; the app advises small amounts (AC-40).
 - **Reload:** balances from the chain; activity from the indexer (may lag, XS-03).
 
 ### UF-08 — Review, sign, and request a withdrawal

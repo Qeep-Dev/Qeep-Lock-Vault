@@ -8,10 +8,12 @@ import { LIVE_NETWORK } from '@/vault/chain';
  * Token logo. Logos are chosen by chain and contract address, never by symbol or name: anyone can deploy a token
  * called "TSLA", and a real logo next to it would make the copy look genuine.
  *   1. ETH and the known contracts below, bundled with the app;
- *   2. otherwise the icon the block explorer lists for that address (46630 lists none as of December 22, 2026);
+ *   2. otherwise the icon the block explorer lists for that address, where its API answers browsers (not on 4663);
  *   3. otherwise the first letters of the symbol.
  * Sources for 46630: WETH from docs.robinhood.com/chain/protocol-contracts. The four stock tokens are the ones minted
  * by the testnet faucet (one deployer, 0x2DD5…e5Da); the docs do not list testnet stock token addresses.
+ * Sources for 4663 (December 25, 2026): WETH from docs.robinhood.com/chain/contracts, the stock tokens from the
+ * issuer's list at api.robinhood.com/rhj/assets.
  * Company marks: Simple Icons (CC0 files; the trademarks belong to their owners).
  */
 interface Mark {
@@ -31,6 +33,11 @@ const MARKS: Record<string, Mark | 'weth'> = {
   '46630:0x71178bac73cbeb415514eb542a8995b82669778d': AMD,
   '46630:0x3b8262a63d25f0477c4dde23f83cfe22cb768c93': NFLX,
   '46630:0x1fbe1a0e43594b3455993b5de5fd0a7a266298d0': PLTR,
+  '4663:0x0bd7d308f8e1639fab988df18a8011f41eacad73': 'weth',
+  '4663:0x322f0929c4625ed5bad873c95208d54e1c003b2d': TSLA,
+  '4663:0x86923f96303d656e4aa86d9d42d1e57ad2023fdc': AMD,
+  '4663:0xe0444ef8bf4ed74f74fd73686e2ddf4c1c5591e8': NFLX,
+  '4663:0x894e1ec2d74ffe5aef8dc8a9e84686accb964f2a': PLTR,
 };
 
 function EthMark({ wrapped = false }: { wrapped?: boolean }) {
@@ -51,7 +58,7 @@ function EthMark({ wrapped = false }: { wrapped?: boolean }) {
 
 const icons = new Map<string, Promise<string | null>>();
 function explorerIcon(asset: Address): Promise<string | null> {
-  const base = LIVE_NETWORK?.explorer;
+  const base = LIVE_NETWORK?.explorerApi ? LIVE_NETWORK.explorer : null;
   if (!base) return Promise.resolve(null);
   const k = asset.toLowerCase();
   if (!icons.has(k))

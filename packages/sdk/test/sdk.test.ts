@@ -33,7 +33,7 @@ import {
   type QKeyTree,
   type VaultChainState,
 } from '../src';
-import { exportBackup, generateSeed, importBackup, WrongPassphraseError } from '../src/storage';
+import { backupChainId, exportBackup, generateSeed, importBackup, WrongPassphraseError, type QKeyBackupV1 } from '../src/storage';
 
 const vec = (f: string) => JSON.parse(readFileSync(join(__dirname, '..', 'test-vectors', f), 'utf8'));
 const A = vec('qkey-a.json');
@@ -250,7 +250,7 @@ describe('storage (DR-18, AC-09)', () => {
   it('round-trips the seed and journal; restoring yields the same root', async () => {
     const seed = generateSeed();
     const journal = LeafJournal.initial(A.root, 0n);
-    const file = await exportBackup({ seed, keyEpoch: 0n, journal }, 'correct horse', [{ chainId: 31337, address: VAULT }], weak);
+    const file = await exportBackup({ seed, keyEpoch: 0n, journal }, 'correct horse', { chainId: 31337, vaults: [{ chainId: 31337, address: VAULT }] }, weak);
     expect(JSON.stringify(file)).not.toContain(Buffer.from(seed).toString('hex'));
     const back = await importBackup(JSON.stringify(file), 'correct horse');
     expect(Buffer.from(back.seed).equals(Buffer.from(seed))).toBe(true);
@@ -258,18 +258,35 @@ describe('storage (DR-18, AC-09)', () => {
   });
 
   it('a wrong passphrase or an edited header fails without revealing content', async () => {
-    const file = await exportBackup({ seed: generateSeed(), keyEpoch: 0n, journal: null }, 'pw-1', [], weak);
+    const file = await exportBackup({ seed: generateSeed(), keyEpoch: 0n, journal: null }, 'pw-1', { chainId: 4663 }, weak);
     await expect(importBackup(file, 'pw-2')).rejects.toBeInstanceOf(WrongPassphraseError);
     await expect(importBackup({ ...file, vaults: [{ chainId: 1, address: TO }] }, 'pw-1')).rejects.toBeInstanceOf(WrongPassphraseError);
   });
 
+  it('a backup is bound to its chain; editing or removing the chain id breaks it', async () => {
+    const file = await exportBackup({ seed: generateSeed(), keyEpoch: 0n, journal: null }, 'pw', { chainId: 46630 }, weak);
+    expect(backupChainId(file)).toBe(46630);
+    await expect(importBackup({ ...file, chainId: 4663 }, 'pw')).rejects.toBeInstanceOf(WrongPassphraseError);
+    const main = await exportBackup({ seed: generateSeed(), keyEpoch: 0n, journal: null }, 'pw', { chainId: 4663 }, weak);
+    const { chainId: _, ...without } = main;
+    expect(backupChainId(without)).toBe(46630);
+    await expect(importBackup(without, 'pw')).rejects.toBeInstanceOf(WrongPassphraseError);
+  });
+
+  it('opens a backup made before chain ids existed and treats it as testnet', async () => {
+    // Made on December 25, 2026 by the previous version of exportBackup, with a throwaway seed (32 bytes of 0x07).
+    const old: QKeyBackupV1 = {"version":1,"kdf":{"alg":"argon2id","m":1024,"t":1,"p":1,"salt":"0x7bfee7efb1978535534a7f75d357d60d"},"cipher":{"alg":"AES-256-GCM","iv":"0xf9981ba6be4fc0af80ed16d1"},"vaults":[],"createdAt":"2026-12-25T12:23:59.909Z","ciphertext":"0x8f21ac150c74655f090a9da13ee77994a3d9964618f451309bf0408848a415f56fa70b5fc28b8fce3a2961afbb3e779641384dc30c79f057a77d26b1034e18b225ed562c98181fc51c0b612b1819a3030712fa91b1f6a6cdf47a8bf75e22910dec6cafbe8f68ec316fbfde7cf230073772dbad4edf839430d68915"};
+    expect(backupChainId(old)).toBe(46630);
+    expect(Buffer.from((await importBackup(old, 'old pass')).seed).toString('hex')).toBe('07'.repeat(32));
+  });
+
   it('refuses KDF parameters below the DR-18 minimum unless explicitly marked as a test', async () => {
-    await expect(exportBackup({ seed: generateSeed(), keyEpoch: 0n, journal: null }, 'pw', [], { m: 1024, t: 1 })).rejects.toThrow(/minimum/);
+    await expect(exportBackup({ seed: generateSeed(), keyEpoch: 0n, journal: null }, 'pw', { chainId: 4663 }, { m: 1024, t: 1 })).rejects.toThrow(/minimum/);
   });
 
   it('default parameters (64 MiB, t = 3) work', async () => {
     const seed = generateSeed();
-    const file = await exportBackup({ seed, keyEpoch: 2n, journal: null }, 'pw');
+    const file = await exportBackup({ seed, keyEpoch: 2n, journal: null }, 'pw', { chainId: 4663 });
     expect(file.kdf).toMatchObject({ alg: 'argon2id', m: 65536, t: 3, p: 1 });
     expect((await importBackup(file, 'pw')).keyEpoch).toBe(2n);
   });

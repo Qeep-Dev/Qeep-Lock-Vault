@@ -22,12 +22,20 @@ export const MIN_KDF = { m: 64 * 1024, t: 3 } as const;
 
 export interface QKeyBackupV1 {
   version: 1;
+  /**
+   * The only chain this Q-Key may sign on. A one-time key must never sign on two chains. Backups made before this
+   * field existed lack it; see `backupChainId`.
+   */
+  chainId?: number;
   kdf: KdfParams;
   cipher: { alg: 'AES-256-GCM'; iv: Hex };
   ciphertext: Hex;
   vaults: { chainId: number; address: Address }[];
   createdAt: string;
 }
+
+/** Backups without a chain id were made only while the app ran on testnet 46630. */
+export const backupChainId = (b: Pick<QKeyBackupV1, 'version' | 'chainId'>): number => b.chainId ?? 46630;
 
 export interface QKeySecret {
   seed: Uint8Array;
@@ -67,26 +75,27 @@ async function deriveKey(passphrase: string, kdf: KdfParams): Promise<CryptoKey>
   return subtle().importKey('raw', raw as Uint8Array<ArrayBuffer>, 'AES-GCM', false, ['encrypt', 'decrypt']);
 }
 
-const header = (b: Omit<QKeyBackupV1, 'ciphertext'>) => new TextEncoder().encode(JSON.stringify([b.version, b.kdf, b.cipher, b.vaults, b.createdAt]));
+const header = (b: Omit<QKeyBackupV1, 'ciphertext'>) => new TextEncoder().encode(JSON.stringify([b.version, b.kdf, b.cipher, b.vaults, b.createdAt, ...(b.chainId === undefined ? [] : [b.chainId])]));
 
 function serialize(s: QKeySecret): Uint8Array {
   return new TextEncoder().encode(JSON.stringify({ seed: bytesToHex(s.seed), keyEpoch: s.keyEpoch.toString(), journal: s.journal }));
 }
 
 /**
- * Encrypts the seed, key epoch, and leaf journal. `kdf` overrides are for tests only;
+ * Encrypts the seed, key epoch, and leaf journal for one chain. `kdf` overrides are for tests only;
  * production callers must keep at least MIN_KDF.
  */
 export async function exportBackup(
   secret: QKeySecret,
   passphrase: string,
-  vaults: QKeyBackupV1['vaults'] = [],
+  { chainId, vaults = [] }: { chainId: number; vaults?: QKeyBackupV1['vaults'] },
   kdf: Partial<Pick<KdfParams, 'm' | 't' | 'p'>> & { allowWeak?: boolean } = {},
 ): Promise<QKeyBackupV1> {
   const params: KdfParams = { alg: 'argon2id', m: kdf.m ?? DEFAULT_KDF.m, t: kdf.t ?? DEFAULT_KDF.t, p: kdf.p ?? DEFAULT_KDF.p, salt: bytesToHex(random(16)) };
   if (!kdf.allowWeak && (params.m < MIN_KDF.m || params.t < MIN_KDF.t)) throw new Error('KDF parameters below the DR-18 minimum');
   const meta: Omit<QKeyBackupV1, 'ciphertext'> = {
     version: 1,
+    chainId,
     kdf: params,
     cipher: { alg: 'AES-256-GCM', iv: bytesToHex(random(12)) },
     vaults,

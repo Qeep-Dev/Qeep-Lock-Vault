@@ -1,7 +1,7 @@
 import { ENV_COPY } from '@/config/envCopy';
 import type { Metadata } from 'next';
 import { PageFrame } from '@/components/site/PageFrame';
-import { SITE_URL } from '@/config/env';
+import { QEEP_ENV, SITE_URL } from '@/config/env';
 
 /*
  * /how-it-works (DR-25, AC-46). The steps, the roles matrix, and "QEEP is not" reuse approved copy from
@@ -33,6 +33,8 @@ const FACTS: [string, string][] = [
   ['One extension per request.', 'A Timekeeper can add up to 8 hours, once. It cannot cancel, send, or redirect anything.'],
   ['Your Q-Key backup is the only recovery.', 'Without the Q-Key and its backup, funds in the vault cannot be moved. Nobody can recover a lost Q-Key, including QEEP.'],
   ['Spill covers listed assets.', 'A vault lists up to 16 assets for Spill, ETH included. If one transfer fails, the others still go through and the failed asset stays in the vault.'],
+  ['Token issuers keep their own controls.', 'Some tokens, such as Stock Tokens, let their issuer pause transfers or restrict addresses. A vault cannot override that.'],
+  ...(QEEP_ENV === 'mainnet' ? [['The beta limits ETH.', 'New vaults can hold a limited amount of ETH while the beta runs. The app shows the limit before you deposit. It does not cover tokens, so keep those amounts small too.'] as [string, string]] : []),
 ];
 
 const ACTIONS = ['Request', 'Cancel', 'Extend delay', 'Execute', 'Spill', 'Change settings'];
@@ -92,7 +94,7 @@ export default function HowItWorksPage() {
         <li><b>A claim about the chain.</b> The consensus, sequencer, and bridge of Robinhood Chain are outside QEEP’s control.</li>
         <li><b>A guarantee.</b> No vault is beyond attack, which is why there is a delay and a Spill.</li>
         <li><b>Affiliated with Robinhood.</b> “Built on” describes the network, nothing more.</li>
-        <li>{ENV_COPY ? <><b>{ENV_COPY.notReleased.b}</b> {ENV_COPY.notReleased.text}</> : <><b>Released.</b> This is a design prototype, and an external review comes before any mainnet beta.</>}</li>
+        <li>{ENV_COPY ? <><b>{ENV_COPY.notReleased.b}</b> {ENV_COPY.notReleased.text}</> : <><b>Released.</b> This is a design prototype. Nothing on this site holds or moves a real asset.</>}</li>
       </ul>
       <div className="formfoot" style={{ marginTop: 28 }}>
         <a className="btn btn--amber" href="/demo/overview">Open the demo vault</a>
