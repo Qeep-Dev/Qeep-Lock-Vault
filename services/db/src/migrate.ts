@@ -3,14 +3,12 @@
  * Requires DATABASE_URL (session-capable) and QEEP_DB_TARGET_CONFIRM equal to the Supabase project ref
  * (or the host for other targets), so migrations never land on an unintended database.
  */
-import { existsSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { schemaName } from './client';
+import { loadServiceEnv } from './env';
 import { migratePg } from './migrate-lib';
 import { confirmationValue, describeTarget } from './target';
 
-const envFile = fileURLToPath(new URL('../../.env.local', import.meta.url));
-if (!process.env.DATABASE_URL && existsSync(envFile)) process.loadEnvFile(envFile);
+loadServiceEnv();
 
 const url = process.env.DATABASE_URL;
 if (!url) {

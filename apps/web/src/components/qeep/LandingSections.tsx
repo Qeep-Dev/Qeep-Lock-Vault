@@ -1391,7 +1391,7 @@ export function Honest() {
                 <b>
                   {ENV_COPY ? ENV_COPY.notReleased.b : 'Released.'}
                 </b>
-                {' '}{ENV_COPY ? ENV_COPY.notReleased.text : 'This is a design prototype, and an external review comes before any mainnet beta.'}
+                {' '}{ENV_COPY ? ENV_COPY.notReleased.text : 'This is a design prototype, and nothing on this page holds or moves a real asset.'}
               </li>
             </ul>
           </div>
@@ -1411,7 +1411,7 @@ export function Roadmap() {
               Where this is going.
             </h2>
             <p data-rv style={{ '--i': '1' } as CSSProperties}>
-              {ENV_COPY ? ENV_COPY.roadmapLede : 'This page is a design prototype. The build is planned in three milestones, and mainnet comes only after an external review.'}
+              {ENV_COPY ? ENV_COPY.roadmapLede : 'This page is a design prototype. The build is planned in three milestones, and the last one is a beta on Robinhood Chain.'}
             </p>
           </div>
           <ol className="road__list">
@@ -1428,7 +1428,7 @@ export function Roadmap() {
             </li>
             <li className="road__item" data-rv style={{ '--i': '1' } as CSSProperties}>
               <span className="road__tag">
-                M1
+                {ENV_COPY?.roadmapNow === 3 ? 'Done' : 'M1'}
               </span>
               <h3>
                 Core contracts
@@ -1437,9 +1437,9 @@ export function Roadmap() {
                 Vault, factory, and the WOTS+ verifier, with gas benchmarks and a testnet deployment.
               </p>
             </li>
-            <li className={'road__item' + (ENV_COPY ? ' is-now' : '')} data-rv style={{ '--i': '2' } as CSSProperties}>
+            <li className={'road__item' + (ENV_COPY?.roadmapNow === 2 ? ' is-now' : '')} data-rv style={{ '--i': '2' } as CSSProperties}>
               <span className="road__tag">
-                {ENV_COPY ? 'Now' : 'M2'}
+                {ENV_COPY ? (ENV_COPY.roadmapNow === 2 ? 'Now' : 'Done') : 'M2'}
               </span>
               <h3>
                 Tools and app
@@ -1448,15 +1448,15 @@ export function Roadmap() {
                 TypeScript SDK, the web app, and a reference Timekeeper bot.
               </p>
             </li>
-            <li className="road__item" data-rv style={{ '--i': '3' } as CSSProperties}>
+            <li className={'road__item' + (ENV_COPY?.roadmapNow === 3 ? ' is-now' : '')} data-rv style={{ '--i': '3' } as CSSProperties}>
               <span className="road__tag">
-                M3
+                {ENV_COPY?.roadmapNow === 3 ? 'Now' : 'M3'}
               </span>
               <h3>
-                Review, then mainnet beta
+                Launch of the mainnet beta
               </h3>
               <p>
-                {ENV_COPY ? ENV_COPY.roadmapReview : 'External audit and fixes first. Then a beta with a cap on value per vault, and a bug bounty.'}
+                {ENV_COPY ? ENV_COPY.roadmapBeta : 'QEEP on Robinhood Chain, with a cap on the ETH in each vault. Start with a small amount.'}
               </p>
             </li>
           </ol>

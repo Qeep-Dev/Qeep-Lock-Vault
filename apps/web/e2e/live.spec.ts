@@ -315,6 +315,8 @@ test('create a vault, deposit, request, cancel, execute, spill, then restore on 
   await p2.locator('#rf').setInputFiles(file);
   await p2.locator('#rp').fill(PASS);
   await p2.getByRole('button', { name: 'Restore Q-Key' }).click();
+  await expect(p2.getByTestId('vault-matches')).toContainText(backup, { timeout: 180_000, ignoreCase: true });
+  await p2.getByRole('button', { name: 'This is my vault' }).click();
   await expect(p2.getByRole('heading', { name: 'Q-Key restored' })).toBeVisible({ timeout: 180_000 });
   await p2.getByRole('link', { name: 'Open vault' }).click();
   await p2.waitForURL(new RegExp(`/app/v/31337/${vault}/overview`));
@@ -446,8 +448,32 @@ test('create a vault, deposit, request, cancel, execute, spill, then restore on 
   await expect.poll(() => posted.rules).toMatchObject({ amountAbove: { '0x0000000000000000000000000000000000000000': '500000000000000000' } });
 
   // UF-06 after a rotation: VaultCreated only knows the first root, so the vault is found through its root change.
+  // Someone else creates a vault that names the same root with their own backup address: both are shown with their
+  // settings, nothing is stored before the user chooses, and only the chosen vault is opened.
+  const q = parseAbi(['function createVault(bytes32,bytes32,address,address,uint64,address[]) returns (address)']);
+  const { root, pubSeed } = await p2.evaluate(async (v) => {
+    const db = await new Promise<IDBDatabase>((ok, no) => { const o = indexedDB.open('qeep-live'); o.onsuccess = () => ok(o.result); o.onerror = () => no(o.error); });
+    const all = await new Promise<{ root: Hex; pubSeed: Hex; keyEpoch: string; vaults: string[] }[]>((ok) => { const g = db.transaction('qkeys').objectStore('qkeys').getAll(); g.onsuccess = () => ok(g.result); });
+    db.close();
+    return all.find((k) => k.keyEpoch === '1' && k.vaults.some((x) => x.toLowerCase() === v))!;
+  }, vault);
+  const [stranger, theirBackup] = [accounts[8], accounts[9]];
+  const decoyTx = await rpc<string>('eth_sendTransaction', [{ from: stranger, to: cfg().factory, data: encodeFunctionData({ abi: q, functionName: 'createVault', args: [root, pubSeed, theirBackup as Hex, pad('0x0', { size: 20 }), 3600n, []] }) }]);
+  await expect.poll(async () => (await rpc<{ status: string } | null>('eth_getTransactionReceipt', [decoyTx]))?.status).toBe('0x1');
   const late = await restoreOn(next.file, next.pass);
-  await expect(late.pg.getByRole('heading', { name: 'Q-Key restored' })).toBeVisible({ timeout: 180_000 });
+  const matches = late.pg.getByTestId('vault-matches');
+  await expect(matches).toContainText('2 vaults name this Q-Key.', { timeout: 180_000 });
+  await expect(matches).toContainText(theirBackup, { ignoreCase: true });
+  const mine = late.pg.getByTestId(`match-${vault}`);
+  await expect(mine).not.toContainText(theirBackup, { ignoreCase: true });
+  expect((await new AxeBuilder({ page: late.pg }).include('[data-testid="vault-matches"]').analyze()).violations).toEqual([]);
+  await late.pg.screenshot({ path: 'test-results/live-restore-choose.png', fullPage: true });
+  await late.pg.setViewportSize({ width: 390, height: 844 });
+  expect(await late.pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await late.pg.screenshot({ path: 'test-results/live-restore-choose-mobile.png', fullPage: true });
+  await mine.getByRole('button', { name: 'This is my vault' }).click();
+  await expect(late.pg.getByRole('heading', { name: 'Q-Key restored' })).toBeVisible({ timeout: 60_000 });
+  await expect(late.pg.getByRole('link', { name: 'Open vault' })).toHaveAttribute('href', new RegExp(vault));
   await late.c.close();
   await ctx.close();
 });

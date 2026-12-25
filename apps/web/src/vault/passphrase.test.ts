@@ -28,7 +28,7 @@ describe('opening with a generated passphrase', () => {
   });
   it('opens a backup sealed with the older hyphen format when typed with spaces, and rejects wrong words', async () => {
     const seed = new Uint8Array(32).fill(5);
-    const file = await exportBackup({ seed, keyEpoch: 0n, journal: LeafJournal.initial(`0x${'11'.repeat(32)}`, 0n) }, words.join('-'));
+    const file = await exportBackup({ seed, keyEpoch: 0n, journal: LeafJournal.initial(`0x${'11'.repeat(32)}`, 0n) }, words.join('-'), { chainId: 46630 });
     expect((await openBackup(file, words.join(' '))).seed).toEqual(seed);
     await expect(openBackup(file, wordlist.slice(20, 27).join(' '))).rejects.toMatchObject({ name: 'WrongPassphraseError' });
   });

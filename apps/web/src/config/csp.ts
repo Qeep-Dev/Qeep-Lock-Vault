@@ -41,7 +41,7 @@ export interface AppCspInput {
   nonce: string;
   /** Hashes of the inline scripts in inlineScripts.ts, as `sha256-<base64>`. */
   hashes: string[];
-  /** RPC and explorer URLs of this build's network. */
+  /** RPC URL of this build's network, and its explorer when the app reads token icons from it. */
   rpcUrl?: string | null;
   explorer?: string | null;
   walletConnect: boolean;

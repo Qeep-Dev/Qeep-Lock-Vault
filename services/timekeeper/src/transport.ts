@@ -115,7 +115,7 @@ export function formatIn(iso: string, now: Date): string | null {
   return 'in ' + [d && `${d} d`, h && `${h} h`, m && `${m} min`].filter(Boolean).join(' ');
 }
 
-const EXPLORERS: Record<number, string> = { 46630: 'https://explorer.testnet.chain.robinhood.com' };
+const EXPLORERS: Record<number, string> = { 4663: 'https://robinhoodchain.blockscout.com', 46630: 'https://explorer.testnet.chain.robinhood.com' };
 export const explorerTxUrl = (chainId: number, tx: string) => (EXPLORERS[chainId] ? `${EXPLORERS[chainId]}/tx/${tx}` : null);
 
 interface Line {

@@ -2,14 +2,12 @@
  * CLI: pnpm db:verify-target
  * Prints a redacted description of DATABASE_URL and what already exists on it. Read-only.
  */
-import { existsSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { schemaName, sslConfig } from './client';
+import { loadServiceEnv } from './env';
 import { confirmationValue, describeTarget } from './target';
 
-const envFile = fileURLToPath(new URL('../../.env.local', import.meta.url));
-if (!process.env.DATABASE_URL && existsSync(envFile)) process.loadEnvFile(envFile);
+loadServiceEnv();
 const url = process.env.DATABASE_URL;
 if (!url) {
   console.error('DATABASE_URL is not set. Put it in services/.env.local (never commit it).');

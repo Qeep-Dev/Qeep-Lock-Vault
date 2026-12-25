@@ -6,11 +6,11 @@
  *                                                  (safe|head), INDEXER_CONFIRMATION_DEPTH, INDEXER_REORG_WINDOW,
  *                                                  INDEXER_RPC_BATCH, INDEXER_MAX_RPS, INDEXER_MAX_LOG_RANGE, INDEXER_POLL_MS
  *   pnpm indexer:rebuild -- --chain <id>           clear derived rows and replay canonical events
- * Reads DATABASE_URL and QEEP_DB_SCHEMA from the environment or services/.env.local.
+ * The factory and the start block default to deployments/<chainId>.json. Reads DATABASE_URL and QEEP_DB_SCHEMA from
+ * the environment, services/.env.local, or the file named by QEEP_ENV_FILE.
  */
-import { existsSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { connectPg, schemaName, withTx } from '@qeep/db';
+import { existsSync, readFileSync } from 'node:fs';
+import { assertChainIsolated, connectPg, loadServiceEnv, MAINNET_CHAIN_ID, schemaName, withTx } from '@qeep/db';
 import { basicLifecycle, INDEXER_CONFIG, newChain } from '../fixtures/scenarios';
 import { rebuildChain } from './derive';
 import { Indexer } from './ingest';
@@ -18,8 +18,7 @@ import { runLoop } from './loop';
 import { RpcChainSource } from './rpc-source';
 import type { Hex } from '@qeep/db';
 
-const envFile = fileURLToPath(new URL('../../.env.local', import.meta.url));
-if (!process.env.DATABASE_URL && existsSync(envFile)) process.loadEnvFile(envFile);
+loadServiceEnv();
 
 const [cmd, ...rest] = process.argv.slice(2);
 const flag = (name: string) => {
@@ -39,7 +38,7 @@ const h = connectPg(url, schema);
 function intEnv(name: string, fallback?: number): number {
   const raw = process.env[name];
   if (raw === undefined || raw === '') {
-    if (fallback === undefined) fail(`${name} is not set (services/.env.local).`);
+    if (fallback === undefined) fail(`${name} is not set.`);
     return fallback;
   }
   const n = Number(raw);
@@ -47,13 +46,21 @@ function intEnv(name: string, fallback?: number): number {
   return n;
 }
 
+/** Committed deployment record of a chain, or null. */
+function deploymentRecord(chainId: number): { factory: string; indexerStartBlock: number } | null {
+  const file = new URL(`../../../deployments/${chainId}.json`, import.meta.url);
+  return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
+}
+
 async function runRpc(once: boolean) {
-  const rpcUrl = process.env.INDEXER_RPC_URL || process.env.QEEP_TESTNET_RPC_URL || fail('INDEXER_RPC_URL is not set (services/.env.local).');
-  const factory = (process.env.INDEXER_FACTORY_ADDRESS ?? '').toLowerCase();
-  if (!/^0x[0-9a-f]{40}$/.test(factory)) fail('INDEXER_FACTORY_ADDRESS must be the factory address from deployments/<chainId>.json.');
+  const chainId = intEnv('INDEXER_CHAIN_ID');
+  const rpcUrl = process.env.INDEXER_RPC_URL || (chainId === MAINNET_CHAIN_ID ? '' : process.env.QEEP_TESTNET_RPC_URL) || fail('INDEXER_RPC_URL is not set.');
+  const record = deploymentRecord(chainId);
+  const factory = (process.env.INDEXER_FACTORY_ADDRESS || record?.factory || '').toLowerCase();
+  if (!/^0x[0-9a-f]{40}$/.test(factory)) fail(`No factory address: deployments/${chainId}.json is missing and INDEXER_FACTORY_ADDRESS is not set.`);
+  if (chainId === MAINNET_CHAIN_ID && record && factory !== record.factory.toLowerCase()) fail('INDEXER_FACTORY_ADDRESS differs from deployments/4663.json.');
   const confirmation = process.env.INDEXER_CONFIRMATION || 'safe';
   if (confirmation !== 'safe' && confirmation !== 'head') fail('INDEXER_CONFIRMATION must be "safe" or "head".');
-  const chainId = intEnv('INDEXER_CHAIN_ID');
   const batch = intEnv('INDEXER_RPC_BATCH', 0);
   const maxLogRange = intEnv('INDEXER_MAX_LOG_RANGE', 0);
   const maxRps = intEnv('INDEXER_MAX_RPS', 0);
@@ -62,10 +69,11 @@ async function runRpc(once: boolean) {
     maxLogRange: maxLogRange || undefined,
     maxRequestsPerSecond: maxRps || undefined,
   });
+  await assertChainIsolated(h, chainId);
   const ix = new Indexer(h, src, {
     chainId,
     factory: factory as Hex,
-    startBlock: intEnv('INDEXER_START_BLOCK'),
+    startBlock: intEnv('INDEXER_START_BLOCK', record?.indexerStartBlock),
     confirmation,
     fallbackDepth: intEnv('INDEXER_CONFIRMATION_DEPTH', 20),
     reorgWindow: intEnv('INDEXER_REORG_WINDOW', 256),

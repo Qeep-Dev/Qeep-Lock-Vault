@@ -13,6 +13,9 @@
  * mainnet contracts are deployed: the ABI is compiled (DR-29 reconciled) but event shapes can still change
  * until then. The API never accepts key material (DR-04, AC-44).
  */
+import { MAINNET_ID, TESTNET_ID } from '@/config/deployment';
+import { QEEP_ENV } from '@/config/env';
+import { LIVE_NETWORK } from '@/vault/chain';
 import type { DbHandle, StatusView } from '@qeep/db';
 
 export interface ApiEnv {
@@ -26,13 +29,15 @@ export interface ApiEnv {
 }
 
 export function readEnv(env: Record<string, string | undefined> = process.env): ApiEnv {
-  const ids = (env.API_CHAIN_IDS || '46630')
+  const fallback = LIVE_NETWORK?.chain.id ?? TESTNET_ID;
+  const ids = (env.API_CHAIN_IDS || String(fallback))
     .split(',')
     .map((s) => Number(s.trim()))
     .filter((n) => Number.isInteger(n) && n > 0);
   const telegram = (env.TELEGRAM_BOT_USERNAME || '').trim();
   return {
-    chainIds: ids.length ? ids : [46630],
+    // A mainnet build serves mainnet only, whatever the variable says.
+    chainIds: QEEP_ENV === 'mainnet' ? [MAINNET_ID] : ids.length ? ids : [fallback],
     staleAfterSeconds: Number(env.API_STALE_AFTER_SECONDS || 30),
     statusMaxAgeSeconds: Number(env.API_STATUS_MAX_AGE_SECONDS || 60),
     rateLimitPerMinute: Number(env.API_RATE_LIMIT_PER_MINUTE || 120),

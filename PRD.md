@@ -223,7 +223,7 @@ Format: `REQ-<AREA>-nn` with one or more `AC-nn`. Every AC must be testable; its
 - **AC-39:** Mainnet 4663 fork tests with real Stock Tokens (DR-41) show that deposit, request, execute, and Spill succeed, or fail in a documented way when the issuer restricts transfers.
 
 **REQ-OPS-05 — Beta cap.**
-- **AC-40:** On the mainnet beta, vault creation outside the beta gate reverts, ETH above the cap reverts, the UI refuses ERC-20/Stock Token deposits above the cap, and the indexer raises an alert when a balance exceeds the cap.
+- **AC-40:** On the mainnet beta, vault creation outside the beta gate reverts, ETH above the cap reverts, the app shows the ETH limit before a deposit and refuses an ETH deposit above it, and the app advises small amounts for ERC-20 and Stock Tokens, which have no enforced limit (CLAUDE.md DR-20).
 
 **REQ-OPS-06 — Release gate.**
 - **AC-41:** Vault creation on mainnet stays limited to the allowlist until the security review of the deployed source has no open critical or high finding and the sign-off in CLAUDE.md section 8 is recorded (DR-73).
@@ -287,7 +287,7 @@ Components refer to ARCHITECTURE.md section 2. Phases follow the map in CLAUDE.m
 | AC-37 | REQ-OPS-02 | — | contracts | P3 | S | EV-37 |
 | AC-38 | REQ-OPS-03 | — | contracts | P3 | S, I | EV-38 |
 | AC-39 | REQ-OPS-04 | UF-07, UF-13, UF-17 | contracts | P3 (mock; mainnet fork in step 3.6) | K | EV-39 |
-| AC-40 | REQ-OPS-05 | UF-04, UF-07 | QVaultFactory, QVault, indexer | P3 (step 3.6) | U, E | EV-40 |
+| AC-40 | REQ-OPS-05 | UF-04, UF-07 | QVaultFactory, QVault, live app | P3 (step 3.6) | U, E | EV-40 |
 | AC-41 | REQ-OPS-06 | — | release process | P3 (step 3.6.7) | M | EV-41 |
 | AC-42 | REQ-OPS-07 | — | deployment scripts | P3 (testnet step 3.5, mainnet step 3.6) | S, K | EV-42 |
 | AC-43 | REQ-SEC-01 | UF-01 | copy | P1, repeated every phase | S, M | EV-43 |
@@ -340,7 +340,7 @@ Evidence is stored in the repository unless stated otherwise. The paths below ar
 | EV-37 | `.gas-snapshot` + table in the README |
 | EV-38 | `forge coverage` report + invariant output |
 | EV-39 | Mainnet fork test output (P3: mock) |
-| EV-40 | Beta gate and cap tests + E2E for deposits above the cap + indexer alert tests |
+| EV-40 | Beta gate and cap tests + E2E for the closed gate and for an ETH deposit above the limit |
 | EV-41 | Security review notes + sign-off |
 | EV-42 | `deployments/<chainId>.json`, explorer verification logs, fork rehearsal logs |
 | EV-43 | Prohibited-phrase grep script + Legal review (DR-47) |

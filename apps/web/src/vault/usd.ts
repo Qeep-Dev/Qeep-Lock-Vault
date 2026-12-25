@@ -5,7 +5,7 @@
 import { formatUnits, zeroAddress } from 'viem';
 import type { AssetBalance } from './reads';
 
-const ETH_LIKE = new Set(['46630:0x7943e237c7f95da44e0301572d358911207852fa']);
+const ETH_LIKE = new Set(['46630:0x7943e237c7f95da44e0301572d358911207852fa', '4663:0x0bd7d308f8e1639fab988df18a8011f41eacad73']);
 
 export function isPriced(chainId: number, asset: string): boolean {
   return asset === zeroAddress || ETH_LIKE.has(`${chainId}:${asset.toLowerCase()}`);

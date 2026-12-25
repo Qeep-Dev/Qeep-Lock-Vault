@@ -79,6 +79,8 @@ export function countdown(sec: bigint | number): string {
 export const when = (unixSec: bigint | number) =>
   new Date(Number(unixSec) * 1000).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
+export const day = (unixSec: bigint | number) => new Date(Number(unixSec) * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+
 /** Chain time that keeps ticking between reads: snapshot timestamp + elapsed device time. */
 export function useChainNow(base: bigint | undefined): bigint {
   const [now, setNow] = useState<bigint>(base ?? 0n);

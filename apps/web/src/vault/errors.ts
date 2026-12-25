@@ -31,8 +31,8 @@ const ERROR_COPY: Record<string, string> = {
   InsufficientBalance: 'The vault no longer holds enough of this asset.',
   TransferFailed: 'The token refused the transfer. The request stays ready.',
   InsufficientGas: 'Not enough gas was sent for Emergency Spill. Try again.',
-  EthCapExceeded: 'This deposit is above the beta cap.',
-  NotAllowed: 'This wallet is not on the beta allowlist.',
+  EthCapExceeded: 'This deposit would take the vault above its ETH limit for the beta.',
+  NotAllowed: 'This wallet is not on the beta list, so it cannot create a vault yet.',
   RootAlreadyUsed: 'This Q-Key already created a vault. Create a new Q-Key for another vault.',
   InvalidParams: 'The vault rejected these values.',
 };

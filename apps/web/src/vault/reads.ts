@@ -1,13 +1,13 @@
 /*
  * Live vault reads. Vault state, requests, pending changes, balances, and the leaf bitmap come from the chain
  * through the app's RPC (DR-04, UF-18: "read directly from the chain"). The indexer API supplies only the
- * sync status (XS-03), activity history, and the root lookup used by restore (UF-06).
+ * sync status (XS-03) and activity history.
  */
 import { decodeAbiParameters, erc20Abi, getAbiItem, getAddress, zeroAddress, type Address, type Hex } from 'viem';
 import { qVaultAbi, qVaultFactoryAbi, CHANGE_KIND_BY_ID } from '@qeep/abi';
 import { ChangeKind, LEAVES, encodeChangeData } from '@qeep/sdk';
 import { isNetworkError } from './errors';
-import { LIVE_NETWORK } from './chain';
+import { LIVE_NETWORK, MAX_LOG_RANGE } from './chain';
 import { readClient } from './wagmi';
 
 export interface VaultConfig {
@@ -218,7 +218,7 @@ export async function readVault(address: Address): Promise<VaultSnapshot> {
   };
 }
 
-// ---------- Indexer API (sync status, activity, restore lookup) ----------
+// ---------- Indexer API (sync status, activity) ----------
 
 export interface ApiStatus {
   indexedBlock: number | null;
@@ -341,47 +341,92 @@ export async function fetchChainEvents(vaults: Address[], tokens: Address[], fro
   }));
 }
 
-/**
- * Vaults whose root was changed to this one, or will be (UF-16), read from the chain. `effectiveAt` is null once the
- * root is active. Needed after a rotation: VaultCreated only knows the first root, and the index learns the new one
- * with the vault's next transaction (DR-21).
- *
- * Reads every vault of the factory in small groups instead of searching ChangeQueued logs, because the public RPC
- * refuses long log ranges over more than one address. The cost grows with the number of vaults; it is a fallback for
- * the API, which answers first.
- */
-export async function findRotatedRoot(root: Hex, pubSeed: Hex): Promise<{ vault: Address; effectiveAt: bigint | null }[]> {
-  const c = readClient();
-  const data = encodeChangeData(ChangeKind.ROOT, { root, pubSeed }).toLowerCase();
-  const created = await c.getLogs({ address: net().factory, event: getAbiItem({ abi: qVaultFactoryAbi, name: 'VaultCreated' }), fromBlock: net().fromBlock, toBlock: 'latest', strict: true });
-  const all = [...new Set(created.map((l) => getAddress(l.args.vault)))].reverse();
-  const out: { vault: Address; effectiveAt: bigint | null }[] = [];
-  for (let i = 0; i < all.length; i += 10) {
-    await Promise.all(
-      all.slice(i, i + 10).map(async (vault) => {
-        const [cfg, pending] = await Promise.all([
-          c.readContract({ address: vault, abi: qVaultAbi, functionName: 'currentConfig' }),
-          c.readContract({ address: vault, abi: qVaultAbi, functionName: 'pendingChange', args: [ChangeKind.ROOT] }),
-        ]);
-        if (cfg.root.toLowerCase() === root.toLowerCase()) out.push({ vault, effectiveAt: null });
-        else if (pending[0] > 0n && pending[1].toLowerCase() === data) out.push({ vault, effectiveAt: pending[0] });
-      }),
-    );
-  }
+/** A vault that names a Q-Key root, with what its owner needs to recognize it. */
+export interface VaultMatch {
+  vault: Address;
+  creator: Address;
+  /** Block time of the creation, in seconds. */
+  createdAt: bigint;
+  backup: Address;
+  cancelAddr: Address | null;
+  timekeepers: Address[];
+  defaultDrip: bigint;
+}
+
+/** Block ranges of at most `size` blocks that cover from..to, both included. */
+export function logRanges(from: bigint, to: bigint, size = MAX_LOG_RANGE): { fromBlock: bigint; toBlock: bigint }[] {
+  const out: { fromBlock: bigint; toBlock: bigint }[] = [];
+  for (let a = from; a <= to; a += size) out.push({ fromBlock: a, toBlock: a + size - 1n < to ? a + size - 1n : to });
   return out;
 }
 
-/** Vaults whose current root is `root` (UF-06): the API first, then VaultCreated logs on the RPC. */
-export async function findVaultsByRoot(root: Hex): Promise<Address[]> {
-  const fromApi = await api<{ address: string }[]>(`/vaults?chainId=${net().chain.id}&root=${root.toLowerCase()}`);
-  if (fromApi && fromApi.data.length) return fromApi.data.map((v) => getAddress(v.address));
-  const logs = await readClient().getContractEvents({
-    address: net().factory,
-    abi: qVaultFactoryAbi,
-    eventName: 'VaultCreated',
-    args: { root },
-    fromBlock: net().fromBlock,
-    toBlock: 'latest',
-  });
-  return [...new Set(logs.map((l) => getAddress((l.args as { vault: Address }).vault)))];
+/**
+ * Vaults whose root is this one (`active`), or will be after a queued root change (`queued`, UF-16), read from the
+ * chain only. `createVault` accepts any root from anyone, so a match does not prove who made the vault: the caller
+ * shows the settings and lets the user choose (UF-06).
+ *
+ * Reads every vault of the factory, because a root that came from a rotation appears in no VaultCreated event. The
+ * cost grows with the number of vaults: one request per nine million blocks and one per 100 vaults.
+ */
+export async function findVaultsForRoot(root: Hex, pubSeed: Hex): Promise<{ active: VaultMatch[]; queued: { vault: Address; effectiveAt: bigint }[] }> {
+  const c = readClient();
+  const event = getAbiItem({ abi: qVaultFactoryAbi, name: 'VaultCreated' });
+  const created = [];
+  for (const range of logRanges(net().fromBlock, await headBlock())) created.push(...(await c.getLogs({ address: net().factory, event, ...range, strict: true })));
+
+  const want = root.toLowerCase();
+  const change = encodeChangeData(ChangeKind.ROOT, { root, pubSeed }).toLowerCase();
+  const active: VaultMatch[] = [];
+  const queued: { vault: Address; effectiveAt: bigint }[] = [];
+  for (let i = 0; i < created.length; i += 100) {
+    const group = created.slice(i, i + 100);
+    const calls = group.flatMap((l) => [
+      { address: l.args.vault, abi: qVaultAbi, functionName: 'currentConfig' } as const,
+      { address: l.args.vault, abi: qVaultAbi, functionName: 'pendingChange', args: [ChangeKind.ROOT] } as const,
+    ]);
+    const res = (c.chain?.contracts?.multicall3 ? await c.multicall({ contracts: calls, allowFailure: false, batchSize: 0 }) : await Promise.all(calls.map((x) => c.readContract(x as never)))) as unknown[];
+    for (const [j, l] of group.entries()) {
+      const cfg = res[2 * j] as { root: Hex; backup: Address; cancelAddr: Address; timekeepers: readonly Address[]; defaultDrip: bigint };
+      const [effectiveAt, data] = res[2 * j + 1] as readonly [bigint, Hex];
+      if (cfg.root.toLowerCase() === want)
+        active.push({
+          vault: getAddress(l.args.vault),
+          creator: getAddress(l.args.creator),
+          createdAt: (await c.getBlock({ blockNumber: l.blockNumber })).timestamp,
+          backup: cfg.backup,
+          cancelAddr: cfg.cancelAddr === zeroAddress ? null : cfg.cancelAddr,
+          timekeepers: [...cfg.timekeepers],
+          defaultDrip: cfg.defaultDrip,
+        });
+      else if (effectiveAt > 0n && data.toLowerCase() === change) queued.push({ vault: getAddress(l.args.vault), effectiveAt });
+    }
+  }
+  return { active, queued };
+}
+
+/** What the factory applies to new vaults: who may create one, and the ETH limit they get (DR-20). */
+export interface CreationRules {
+  gate: boolean;
+  /** The given wallet may create a vault while the gate is on. */
+  allowed: boolean;
+  ethCap: bigint;
+  capUntil: bigint;
+}
+
+export async function readCreationRules(account?: Address): Promise<CreationRules> {
+  const c = readClient();
+  const f = { address: net().factory, abi: qVaultFactoryAbi } as const;
+  const [gate, allowed, ethCap, capUntil] = await Promise.all([
+    c.readContract({ ...f, functionName: 'betaGate' }),
+    account ? c.readContract({ ...f, functionName: 'allowed', args: [account] }) : false,
+    c.readContract({ ...f, functionName: 'ethCap' }),
+    c.readContract({ ...f, functionName: 'capUntil' }),
+  ]);
+  return { gate, allowed, ethCap, capUntil };
+}
+
+/** ETH the vault still accepts, or null without a limit. Same rule as `QVault.receive()`. */
+export function ethRoom(balance: bigint, ethCap: bigint, capUntil: bigint, now: bigint): bigint | null {
+  if (now >= capUntil) return null;
+  return balance >= ethCap ? 0n : ethCap - balance;
 }

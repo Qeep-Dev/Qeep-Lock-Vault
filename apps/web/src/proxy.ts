@@ -13,7 +13,7 @@ export function proxy(req: NextRequest) {
     nonce: randomBytes(16).toString('base64'),
     hashes,
     rpcUrl: network?.rpcUrl,
-    explorer: network?.explorer,
+    explorer: network?.explorerApi ? network.explorer : null,
     walletConnect: network !== null && !!(process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID || '').trim(),
     dev: process.env.NODE_ENV === 'development',
   });

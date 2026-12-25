@@ -3,6 +3,8 @@
  * `safe` tag when supported (DR-27), RangeTooLargeError when the provider rejects a log range.
  * Chain 46630 (DR-40, checked December 17, 2026): ~192 ms blocks, `safe` lags the head by ~15 minutes, the public
  * endpoint accepts JSON-RPC batches but answers 429 to bursts of a few hundred calls; 20 calls per second held.
+ * Chain 4663 (checked December 25, 2026): ~118 ms blocks, `safe` ~11 minutes behind the head, log ranges up to
+ * 10,000,000 blocks.
  * Tested locally against anvil and read-only against 46630.
  */
 import type { Hex } from '@qeep/db';

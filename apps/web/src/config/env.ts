@@ -1,7 +1,6 @@
 /*
  * Environment configuration for the web app (ARCHITECTURE.md section 12, DESIGN_SYSTEM.md section 11).
- * Phase 1 ships the Demo copy only; Testnet and Mainnet copy variants need Product Owner and Legal
- * approval (DR-47) and arrive with P3.
+ * Copy that differs per environment lives in envCopy.ts.
  */
 
 export type QeepEnv = 'dev' | 'demo' | 'testnet' | 'mainnet';
@@ -34,4 +33,6 @@ export const SITE_TITLE = 'QEEP · Qeep it. Even from quantum.';
 export const SITE_DESCRIPTION =
   QEEP_ENV === 'testnet'
     ? 'QEEP is a personal vault with hash-based authorization and a withdrawal delay you control. Running on Robinhood Chain testnet with test assets only.'
-    : 'QEEP is a personal vault with hash-based authorization and a withdrawal delay you control. Design prototype with fictional data.';
+    : QEEP_ENV === 'mainnet'
+      ? 'QEEP is a personal vault with hash-based authorization and a withdrawal delay you control. In beta on Robinhood Chain: start with a small amount.'
+      : 'QEEP is a personal vault with hash-based authorization and a withdrawal delay you control. Design prototype with fictional data.';

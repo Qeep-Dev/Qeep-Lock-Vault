@@ -8,10 +8,10 @@ import { ChangeKind, FIRST_RESERVED_LEAF, LEAVES, LOW_KEYS_WARNING, MAX_ASSETS, 
 import { confirmTx, discardOutbox, sendEth, sendOutbox, TxFailedError, type QIntent, type TxStageEvent } from '@/vault/actions';
 import { LIVE_NETWORK, explorerAddress, explorerTx } from '@/vault/chain';
 import { listOutbox, qkeysForVault, updateQKey, type OutboxItem, type StoredQKey } from '@/vault/qkey-store';
-import { tokenMeta, type LiveRequest, type VaultSnapshot } from '@/vault/reads';
+import { ethRoom, tokenMeta, type LiveRequest, type VaultSnapshot } from '@/vault/reads';
 import { lockQKey, useUnlocked } from '@/vault/session';
 import { AuthorizeDialog, UnlockPanel, type AuthorizeRequest } from './AuthorizeDialog';
-import { NetworkBanners, RpcError, TxProgress, checkAddress, countdown, dripLabel, duration, fmtAmount, parseAmount, short, useCanWrite, useChainNow, useVault, when } from './kit';
+import { NetworkBanners, RpcError, TxProgress, checkAddress, countdown, day, dripLabel, duration, fmtAmount, parseAmount, short, useCanWrite, useChainNow, useVault, when } from './kit';
 import { Select } from './Select';
 import { RequestCard, WalletAction, assetOf, reqLabel } from './RequestCard';
 import { Activity, WithdrawalHistory } from './Activity';
@@ -413,6 +413,12 @@ function Deposit({ snap, onChanged }: { snap: VaultSnapshot; onChanged: () => vo
   useEffect(() => {
     import('qrcode').then((q) => q.toString(snap.address, { type: 'svg', margin: 1 }).then(setQr));
   }, [snap.address]);
+  // Beta limit of this vault (DR-20): the contract rejects a deposit that would take the ETH balance above it.
+  const now = useChainNow(snap.timestamp);
+  const ethBalance = snap.balances.find((b) => b.asset === zeroAddress)?.amount ?? 0n;
+  const room = ethRoom(ethBalance, snap.ethCap, snap.capUntil, now);
+  const typed = parseAmount(amount, 18);
+  const over = room !== null && !!typed && typed > room;
   async function copy() {
     try {
       await navigator.clipboard.writeText(snap.address);
@@ -427,6 +433,7 @@ function Deposit({ snap, onChanged }: { snap: VaultSnapshot; onChanged: () => vo
     e.preventDefault();
     const v = parseAmount(amount, 18);
     if (!v || v <= 0n) return setErr('Enter an amount greater than zero.');
+    if (over) return;
     setErr('');
     try {
       if (ev?.stage === 'unconfirmed') await confirmTx(ev.hash, setEv);
@@ -445,7 +452,7 @@ function Deposit({ snap, onChanged }: { snap: VaultSnapshot; onChanged: () => vo
         </h2>
         <p className="card__sub">Send assets to this address like any other transfer. Depositing needs no Q-Key.</p>
         <p className="note">
-          <b>Send only on {LIVE_NETWORK?.name}.</b> This is a testnet: use test funds only.
+          <b>Send only on {LIVE_NETWORK?.name}.</b> {LIVE_NETWORK?.chain.testnet ? 'This is a testnet: use test funds only.' : 'This is a beta: start with a small amount.'}
         </p>
         <div className="depqr">
           <span className="depqr__code" aria-label="QR code of the vault address" role="img" dangerouslySetInnerHTML={{ __html: qr }} />
@@ -470,15 +477,34 @@ function Deposit({ snap, onChanged }: { snap: VaultSnapshot; onChanged: () => vo
           </label>
           <input className="input" id="depAmt" inputMode="decimal" autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value)} />
           {err && <p className="field__error">{err}</p>}
+          {over && (
+            <p className="field__error" role="alert" data-testid="cap-error">
+              {room === 0n ? 'This vault has reached its ETH limit.' : `You can add up to ${fmtAmount(room!, 18)} ETH.`}
+            </p>
+          )}
+          {room !== null && (
+            <p className="field__help" data-testid="cap-note">
+              Beta limit: {fmtAmount(snap.ethCap, 18)} ETH per vault until {day(snap.capUntil)}. The vault rejects ETH above it, also when it is sent from another wallet.
+            </p>
+          )}
         </div>
         <TxProgress ev={ev} withQKey={false} />
         <div className="formfoot">
-          <button className="btn btn--navy btn--sm" type="submit" disabled={!can.ok || ev?.stage === 'wallet' || ev?.stage === 'submitted'}>
+          <button className="btn btn--navy btn--sm" type="submit" disabled={!can.ok || over || ev?.stage === 'wallet' || ev?.stage === 'submitted'}>
             Deposit ETH
           </button>
         </div>
         {can.reason && <p className="field__help">{can.reason}</p>}
       </form>
+      <section className="card" style={{ marginTop: 16 }} aria-labelledby="dkT">
+        <h2 className="card__title" id="dkT">
+          Before you send tokens
+        </h2>
+        <p className="card__sub" style={{ marginBottom: 0 }}>
+          {room !== null && 'The ETH limit does not cover tokens, so keep token amounts small during the beta. '}
+          Some tokens, such as Stock Tokens, let their issuer pause transfers or restrict addresses. A vault cannot override that.
+        </p>
+      </section>
       <section aria-labelledby="dbT">
         <h2 className="h-sec" id="dbT">
           Vault balances

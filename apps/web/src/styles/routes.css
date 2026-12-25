@@ -339,3 +339,7 @@ html[data-splash="leaving"] .launch__in{opacity:0;transform:scale(1.12)}
 .feed__end b.is-off{font-weight:500;color:var(--ink-2)}
 .live-app .tag--executed{background:#DCF1E4;border-color:#9AD2B1;color:var(--navy)}
 .live-app .tag--cancelled{background:#FBE4E0;border-color:#F0B2A8;color:var(--navy)}
+
+/* Vaults to choose from after a Q-Key backup was opened (components/live/Restore.tsx) */
+.vmatch{margin:18px 0 8px}
+.vmatch .formfoot{margin-top:12px}

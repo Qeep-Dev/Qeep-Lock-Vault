@@ -24,7 +24,7 @@ import { STARS, useHidden } from './Money';
 const CHAIN_POLL_MS = 5_000;
 const INDEX_POLL_MS = 15_000;
 const LISTED_TTL_MS = 60_000;
-/** Blocks re-read on every chain poll, and the most read at once (about 6 minutes on 46630). */
+/** Blocks re-read on every chain poll, and the most read at once (about 6 minutes on 46630, 4 on 4663). */
 const OVERLAP = 20n;
 const MAX_RANGE = 2_000n;
 const TOAST_MS = 8_000;

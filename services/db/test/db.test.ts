@@ -1,13 +1,15 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sql } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
+  assertChainIsolated,
   createSubscription,
   decryptTarget,
   describeTarget,
   encryptTarget,
   evaluateRules,
+  loadServiceEnv,
   parseRules,
   parseTargetKey,
   rows,
@@ -29,6 +31,32 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   await h?.close();
+});
+
+describe('assertChainIsolated', () => {
+  const seed = (chainId: number) => withTx(h, (tx) => tx.insert(tables.indexerStatus).values({ chainId, sourceKind: 'rpc', headBlock: 1, safeBlock: 1, updatedAt: new Date() }));
+  afterEach(() => withTx(h, (tx) => tx.delete(tables.indexerStatus)));
+
+  it('keeps mainnet apart from every other chain, in both directions', async () => {
+    await assertChainIsolated(h, 4663);
+    await seed(46630);
+    await assertChainIsolated(h, 46630);
+    await assertChainIsolated(h, 31337);
+    await expect(assertChainIsolated(h, 4663)).rejects.toThrow(/already holds chain 46630/);
+  });
+
+  it('refuses testnet on a mainnet schema', async () => {
+    await seed(4663);
+    await assertChainIsolated(h, 4663);
+    await expect(assertChainIsolated(h, 46630)).rejects.toThrow(/already holds chain 4663/);
+  });
+});
+
+describe('loadServiceEnv', () => {
+  it('refuses a missing file and a shell that already has values', () => {
+    expect(() => loadServiceEnv('DATABASE_URL', { QEEP_ENV_FILE: 'services/.env.none.local' } as never)).toThrow(/not found/);
+    expect(() => loadServiceEnv('DATABASE_URL', { QEEP_ENV_FILE: 'package.json', DATABASE_URL: 'x' } as never)).toThrow(/new terminal/);
+  });
 });
 
 describe('migrations', () => {

@@ -14,7 +14,7 @@ import { useOnline } from './useOnline';
 
 export const vaultHref = (address: string, view = 'overview') => `/app/v/${LIVE_NETWORK?.chain.id}/${address.toLowerCase()}/${view}`;
 
-/** /app in the Testnet environment (UF-03, UF-05): local vaults, create, restore, open by address. */
+/** /app in a live environment (UF-03, UF-05): local vaults, create, restore, open by address. */
 export function LiveHome() {
   const router = useRouter();
   const online = useOnline();
@@ -60,7 +60,7 @@ export function LiveHome() {
         <h1 id="viewTitle" tabIndex={-1}>
           QEEP app
         </h1>
-        <p>Create a vault, open one on this device, or restore a Q-Key from its backup. This is a testnet: use test funds only.</p>
+        <p>Create a vault, open one on this device, or restore a Q-Key from its backup. {LIVE_NETWORK?.chain.testnet ? 'This is a testnet: use test funds only.' : 'This is a beta: start with a small amount.'}</p>
       </header>
 
       <section className="card" aria-labelledby="localT" data-testid="local-vaults">

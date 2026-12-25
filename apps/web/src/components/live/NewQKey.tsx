@@ -121,7 +121,7 @@ export function NewQKey({
     setPassErr('');
     setBusy('Encrypting the Q-Key backup…');
     try {
-      const b = await exportBackup({ seed: seedRef.current, keyEpoch, journal: LeafJournal.initial(tree.root, keyEpoch) }, secret);
+      const b = await exportBackup({ seed: seedRef.current, keyEpoch, journal: LeafJournal.initial(tree.root, keyEpoch) }, secret, { chainId: LIVE_NETWORK!.chain.id });
       setBackup(b);
       download(backupFileName(tree.root), b);
     } finally {

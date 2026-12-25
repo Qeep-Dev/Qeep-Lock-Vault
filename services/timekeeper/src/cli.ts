@@ -3,18 +3,16 @@
  * Plans notification jobs and flag intents from indexed events, then delivers due jobs.
  * Transport: TIMEKEEPER_TRANSPORT=telegram|log. The default is telegram when TELEGRAM_BOT_TOKEN is set,
  * otherwise log. The log transport marks jobs as sent, so never run it against a shared schema that has
- * real subscribers. Reads services/.env.local when DATABASE_URL is not already set.
+ * real subscribers. Reads services/.env.local (or the file named by QEEP_ENV_FILE) when DATABASE_URL is not already
+ * set. On mainnet the transport must be chosen, and links need the https origin of the mainnet app.
  */
-import { existsSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { connectPg, expireStartTokens, isAddress, loadTargetKey, parseRules, schemaName, type Hex } from '@qeep/db';
+import { assertChainIsolated, connectPg, expireStartTokens, isAddress, loadServiceEnv, loadTargetKey, MAINNET_CHAIN_ID, parseRules, schemaName, type Hex } from '@qeep/db';
 import { deliverDue } from './deliver';
 import { planNotifications } from './plan';
 import { TelegramTransport } from './telegram';
 import { LogTransport, type Transport } from './transport';
 
-const envFile = fileURLToPath(new URL('../../.env.local', import.meta.url));
-if (!process.env.DATABASE_URL && existsSync(envFile)) process.loadEnvFile(envFile);
+loadServiceEnv();
 
 function fail(msg: string): never {
   console.error(msg);
@@ -35,6 +33,11 @@ if (process.env.TIMEKEEPER_FLAG_RULES) {
 const once = process.argv.includes('--once');
 const h = connectPg(url, schemaName());
 const mode = process.env.TIMEKEEPER_TRANSPORT || (process.env.TELEGRAM_BOT_TOKEN ? 'telegram' : 'log');
+const linkOrigin = process.env.NOTIFY_LINK_ORIGIN || null;
+if (chainId === MAINNET_CHAIN_ID) {
+  if (!process.env.TIMEKEEPER_TRANSPORT) fail('TIMEKEEPER_TRANSPORT must be set for mainnet (telegram).');
+  if (!linkOrigin?.startsWith('https://') || /testnet/i.test(linkOrigin)) fail('NOTIFY_LINK_ORIGIN must be the https origin of the mainnet app.');
+}
 let transport: Transport;
 if (mode === 'telegram') {
   const token = process.env.TELEGRAM_BOT_TOKEN || fail('TIMEKEEPER_TRANSPORT=telegram needs TELEGRAM_BOT_TOKEN.');
@@ -53,8 +56,9 @@ let stop = false;
 for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => (stop = true));
 
 try {
+  await assertChainIsolated(h, chainId);
   do {
-    const p = await planNotifications(h, { chainId, botAddress: bot as Hex | null, flagRules, linkOrigin: process.env.NOTIFY_LINK_ORIGIN || null });
+    const p = await planNotifications(h, { chainId, botAddress: bot as Hex | null, flagRules, linkOrigin });
     const d = await deliverDue(h, transport, { key });
     const expired = await expireStartTokens(h);
     if (once || p.events || p.jobs || p.intents || d.sent || d.retried || d.dropped || d.skipped || expired)
