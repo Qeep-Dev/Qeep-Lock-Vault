@@ -8,6 +8,14 @@ import {QVaultFactory} from "../src/QVaultFactory.sol";
 import {QSig, Action, ActionType, QConst} from "../src/QTypes.sol";
 import {IERC20Metadata} from "@openzeppelin/contracts/token/ERC20/extensions/IERC20Metadata.sol";
 
+/// Access registry (and beacon) behind every Stock Token. The issuer can block addresses and pause all tokens.
+interface IStockRegistry {
+    function blockAccounts(address[] calldata accounts) external;
+    function unblockAccounts(address[] calldata accounts) external;
+    function pause() external;
+    function unpause() external;
+}
+
 /// Real tokens of chain 4663 on a local fork (AC-39). Skipped unless FORK_RPC_URL is set. Run with cold storage per
 /// call, as in real transactions:
 ///   FORK_RPC_URL=<mainnet RPC> forge test --match-contract MainnetFork --isolate -vv
@@ -19,6 +27,11 @@ contract MainnetForkTest is Base {
     address internal constant TSLA = 0x322F0929c4625eD5bAd873c95208D54E1c003b2d;
     address internal constant NVDA = 0xd0601CE157Db5bdC3162BbaC2a2C8aF5320D9EEC;
     address internal constant SPY = 0x117cc2133c37B721F49dE2A7a74833232B3B4C0C;
+
+    IStockRegistry internal constant REGISTRY = IStockRegistry(0xe10b6f6B275de231345c20D14Ab812db62151b00);
+    /// Issuer accounts that hold the block and pause roles (read from RoleGranted on December 28, 2026).
+    address internal constant BLOCKER = 0x913cA87347391218e5De2C17c5A0AEba8B0b28fD;
+    address internal constant PAUSER = 0xe7BCB188254Bc6eBBfF63014DfED4cD4A024F22A;
 
     address[] internal tokens;
 
@@ -86,5 +99,71 @@ contract MainnetForkTest is Base {
             emit log_named_uint(string.concat(IERC20Metadata(tokens[i]).symbol(), " transfer gas incl. base"), used);
             assertLt(used, QConst.SPILL_TRANSFER_GAS, "transfer needs more than SPILL_TRANSFER_GAS");
         }
+    }
+
+    // ----------------------------------------------------------- issuer restrictions
+
+    function _setBlocked(address who, bool blocked) internal {
+        address[] memory list = new address[](1);
+        list[0] = who;
+        vm.prank(BLOCKER);
+        blocked ? REGISTRY.blockAccounts(list) : REGISTRY.unblockAccounts(list);
+    }
+
+    function _isStock(address t) internal pure returns (bool) {
+        return t == TSLA || t == NVDA || t == SPY;
+    }
+
+    /// Spill skips what the issuer refuses and still sends ETH, WETH, and USDG.
+    function _spillWhileRestricted() internal {
+        QSig memory q = _sign(_ctx(ActionType.SPILL));
+        vault.spill(q);
+        assertEq(backup.balance, 0.4 ether);
+        for (uint256 i; i < tokens.length; ++i) {
+            uint256 all = 2 * _unit(tokens[i]);
+            (uint256 sent, uint256 kept) = _isStock(tokens[i]) ? (uint256(0), all) : (all, uint256(0));
+            assertEq(IERC20Metadata(tokens[i]).balanceOf(backup), sent);
+            assertEq(IERC20Metadata(tokens[i]).balanceOf(address(vault)), kept);
+        }
+    }
+
+    /// The tokens that stayed behind leave with a second Spill once the restriction ends.
+    function _spillTheRest() internal {
+        QSig memory q = _sign(_ctx(ActionType.SPILL));
+        vault.spill(q);
+        for (uint256 i; i < tokens.length; ++i) {
+            assertEq(IERC20Metadata(tokens[i]).balanceOf(backup), 2 * _unit(tokens[i]));
+        }
+    }
+
+    function test_fork_spillWithBlockedBackup() public {
+        _setBlocked(backup, true);
+        _spillWhileRestricted();
+        _setBlocked(backup, false);
+        _spillTheRest();
+    }
+
+    function test_fork_spillWhilePaused() public {
+        vm.prank(PAUSER);
+        REGISTRY.pause();
+        _spillWhileRestricted();
+        vm.prank(PAUSER);
+        REGISTRY.unpause();
+        _spillTheRest();
+    }
+
+    /// A blocked vault cannot pay out a Stock Token. The request stays open and works after the block ends.
+    function test_fork_executeWithBlockedVault() public {
+        uint256 stock = _request(TSLA, 1 ether);
+        uint256 weth = _request(WETH, 1 ether);
+        vm.warp(block.timestamp + DRIP);
+        _setBlocked(address(vault), true);
+        vm.expectRevert();
+        vault.execute(stock);
+        vault.execute(weth);
+        assertEq(IERC20Metadata(WETH).balanceOf(dest), 1 ether);
+        _setBlocked(address(vault), false);
+        vault.execute(stock);
+        assertEq(IERC20Metadata(TSLA).balanceOf(dest), 1 ether);
     }
 }

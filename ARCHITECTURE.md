@@ -438,8 +438,8 @@ Also `Referrer-Policy: strict-origin-when-cross-origin`; a minimal `Permissions-
 
 1. The mainnet configuration contains no QEEP token address; no logic depends on one.
 2. `contracts/script/fork-rehearsal.sh <mainnet RPC URL>` runs the real scripts against an anvil fork of 4663: refused broadcasts, Safe, factory, verification, every Safe action, vault smoke test, go-live order. Its records and logs never touch the deployment records.
-3. `contracts/test/MainnetFork.t.sol` runs request, execute, and Spill with the real WETH, USDG, and Stock Tokens (AC-39).
-4. Step 3.6.4 adds the app, the indexer, and the workers against the same fork.
+3. `contracts/test/MainnetFork.t.sol` runs request, execute, and Spill with the real WETH, USDG, and Stock Tokens (AC-39), and repeats Spill and execute while the issuer blocks an address or pauses the tokens.
+4. `FORK_RPC_URL=<mainnet RPC URL> pnpm --filter @qeep/web test:e2e:fork` rehearses the whole system on one fork (step 3.6.4). `apps/web/scripts/fork-e2e-server.ts` starts the scripts of item 2, a temporary PostgreSQL migrated into `qeep_mainnet`, the indexer and the Timekeeper with the mainnet settings, a stand-in for the Telegram Bot API, and a production build of the mainnet app. `e2e/fork.spec.ts` then runs the closed gate, a vault from the allowlisted wallet, the ETH limit, Stock Tokens and USDG, the Telegram opt-in and one notification, execute, a Spill while the issuer blocks the Backup address, the read model, a restore, and the go-live through the Safe. The mainnet RPC is only read, and every key is a throwaway value. The public RPC keeps state for somewhere between 5,000 and 20,000 blocks, so a fork is usable for about 10 minutes unless it already has the state it needs.
 
 ### 15.3 Security review
 Checklist (reentrancy, access control, arithmetic, signatures, griefing, Spill gas limits, request/cancel ordering, reorgs and nonces), static analysis, manual review against the invariants in section 4.10, SDK review (crypto, storage, journal), threat model review. Contract part in step 3.6.2; the whole system before go-live (step 3.6.7).

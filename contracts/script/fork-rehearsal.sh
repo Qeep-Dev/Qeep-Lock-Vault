@@ -2,6 +2,8 @@
 # Local rehearsal of the mainnet deployment on an anvil fork of chain 4663. Every transaction goes to 127.0.0.1.
 #   script/fork-rehearsal.sh <mainnet RPC URL>
 # Steps: refused broadcasts, Safe, factory, verification, every Safe action, vault smoke test, go-live order.
+# REHEARSAL_HOLD=<folder> is for the app rehearsal (apps/web/scripts/fork-e2e-server.ts): it allowlists REHEARSAL_CREATOR,
+# writes <folder>/ready, does the go-live when <folder>/golive appears, writes <folder>/live, and keeps the fork running.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 FORK_URL="${1:?usage: $0 <mainnet RPC URL>}"
@@ -18,8 +20,10 @@ BACKUP=$(cast wallet address "$(key backup)")
 # Fork runs report chain id 4663, so their broadcast logs go to a temporary folder, away from the real ones.
 SCRATCH=$(mktemp -d)
 export FOUNDRY_BROADCAST="$SCRATCH/broadcast"
-anvil --fork-url "$FORK_URL" --port "$PORT" --silent &
+# With HOLD, blocks also come on a timer, as on the real chain, because the indexer stays 20 blocks behind the head.
+anvil --fork-url "$FORK_URL" --port "$PORT" --silent ${REHEARSAL_HOLD:+--block-time 0.5 --mixed-mining} &
 ANVIL=$!
+trap 'exit 143' TERM INT
 trap 'kill $ANVIL 2>/dev/null || true; rm -rf "$SCRATCH"; rm -f ../deployments/4663.fork.json ../deployments/4663-smoke.fork.json' EXIT
 for _ in $(seq 1 60); do cast chain-id --rpc-url "$RPC" >/dev/null 2>&1 && break; sleep 0.5; done
 case "$(cast client --rpc-url "$RPC")" in anvil*) ;; *) echo "port $PORT is not the local anvil" >&2; exit 1 ;; esac
@@ -83,6 +87,22 @@ act() {
   must "MODE: BROADCAST" "$out"; must "execTransaction succeeded" "$out"
   echo "   $SAFE_ACTION done (Safe nonce $n)"
 }
+golive() {
+  local now; now=$(cast block latest -f timestamp --rpc-url "$RPC")
+  export SAFE_ACTION=setBetaCap ETH_CAP_WEI=500000000000000000 CAP_UNTIL=$((now + 180 * 86400)); act "$1" "$2"
+  export SAFE_ACTION=setBetaGate GATE_ENABLED=false; act "$1" "$2"
+  verify false "$ETH_CAP_WEI" "$CAP_UNTIL"
+}
+if [ -n "${REHEARSAL_HOLD:-}" ]; then
+  echo "== App rehearsal"
+  export SAFE_ACTION=setAllowed CREATOR_ADDRESS=$REHEARSAL_CREATOR CREATOR_ALLOWED=true; act "$K1" "$K2"
+  cp ../deployments/4663.fork.json "$REHEARSAL_HOLD/deployment.json"; touch "$REHEARSAL_HOLD/ready"
+  until [ -f "$REHEARSAL_HOLD/golive" ]; do kill -0 $ANVIL; sleep 0.5; done
+  golive "$K1" "$K2"; touch "$REHEARSAL_HOLD/live"
+  wait $ANVIL
+  exit
+fi
+
 echo "== 4. Allowlist and smoke test"
 export SAFE_ACTION=setAllowed CREATOR_ADDRESS=$A0 CREATOR_ALLOWED=true; act "$K1" "$K2"
 OUT=$(SMOKE_STAGE=1 SMOKE_BACKUP=$BACKUP send script/SmokeTest.s.sol) || { echo "$OUT" >&2; exit 1; }; echo "   smoke stage 1 done"
@@ -99,7 +119,5 @@ export SAFE_ACTION=swapOwner OLD_OWNER=$A3 NEW_OWNER=$A4; act "$K1" "$K2"
 OLD_OWNER=$A3 NEW_OWNER=$BACKUP refused "OLD_OWNER is not an owner" dry script/SafeAction.s.sol
 
 echo "== 6. Go-live order"
-export SAFE_ACTION=setBetaCap ETH_CAP_WEI=500000000000000000 CAP_UNTIL=$((NOW + 180 * 86400)); act "$K4" "$K1"
-export SAFE_ACTION=setBetaGate GATE_ENABLED=false; act "$K4" "$K2"
-verify false "$ETH_CAP_WEI" "$CAP_UNTIL"
+golive "$K4" "$K1"
 echo "== REHEARSAL PASSED"
