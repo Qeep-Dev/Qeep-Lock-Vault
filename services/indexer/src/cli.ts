@@ -97,7 +97,7 @@ try {
     const fixture = flag('fixture');
     if (fixture !== undefined) {
       if (fixture !== 'basic') fail('Known fixtures: basic');
-      if (schema === 'qeep') fail('Refusing to write simulated fixture data into the "qeep" schema. Use QEEP_DB_SCHEMA=qeep_dev or qeep_test.');
+      if (schema !== 'qeep_dev' && schema !== 'qeep_test') fail(`Refusing to write simulated fixture data into the "${schema}" schema. Use QEEP_DB_SCHEMA=qeep_dev or qeep_test.`);
       const ix = new Indexer(h, basicLifecycle(newChain()), { ...INDEXER_CONFIG, log: console.log });
       const steps = await ix.runUntilIdle();
       console.log(`Fixture indexed into "${schema}": ${steps.length} steps, checkpoint ${(await ix.checkpoint())?.block}. Data is marked simulated (source_kind=fixture).`);
