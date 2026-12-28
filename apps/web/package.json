@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit",
     "test:e2e": "playwright test",
     "test": "vitest run",
+    "test:e2e:fork": "playwright test -c playwright.fork.config.ts",
     "test:e2e:live": "playwright test -c playwright.live.config.ts"
   },
   "dependencies": {

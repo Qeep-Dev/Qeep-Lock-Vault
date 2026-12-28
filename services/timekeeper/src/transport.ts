@@ -58,9 +58,26 @@ export function formatUnits(value: string, decimals: number, maxFraction = 6): s
   return `${neg ? '-' : ''}${tiny ? '<0.' + '0'.repeat(maxFraction - 1) + '1' : whole + (frac ? '.' + frac : '')}`;
 }
 
-/** Amount with its unit. ETH has 18 decimals; ERC-20 decimals are not known here, so tokens stay in base units. */
-export function formatAmount(p: Pick<NotificationPayload, 'asset' | 'amount'>): string {
+/**
+ * Tokens shown by name on mainnet: docs.robinhood.com/chain/contracts and the issuer's list api.robinhood.com/rhj/assets
+ * (checked December 28, 2026). Names come from this list only, because any token can claim any symbol.
+ */
+const KNOWN: Record<string, readonly [symbol: string, decimals: number]> = {
+  '4663:0x0bd7d308f8e1639fab988df18a8011f41eacad73': ['WETH', 18],
+  '4663:0x5fc5360d0400a0fd4f2af552add042d716f1d168': ['USDG', 6],
+  '4663:0x322f0929c4625ed5bad873c95208d54e1c003b2d': ['TSLA', 18],
+  '4663:0x86923f96303d656e4aa86d9d42d1e57ad2023fdc': ['AMD', 18],
+  '4663:0xe0444ef8bf4ed74f74fd73686e2ddf4c1c5591e8': ['NFLX', 18],
+  '4663:0x894e1ec2d74ffe5aef8dc8a9e84686accb964f2a': ['PLTR', 18],
+  '4663:0xd0601ce157db5bdc3162bbac2a2c8af5320d9eec': ['NVDA', 18],
+  '4663:0x117cc2133c37b721f49de2a7a74833232b3b4c0c': ['SPY', 18],
+};
+
+/** Amount with its unit. The decimals of other tokens are not known here, so those stay in base units. */
+export function formatAmount(p: Pick<NotificationPayload, 'chainId' | 'asset' | 'amount'>): string {
   if (isEth(p.asset)) return `${formatUnits(p.amount, 18)} ETH`;
+  const known = KNOWN[`${p.chainId}:${p.asset.toLowerCase()}`];
+  if (known) return `${formatUnits(p.amount, known[1])} ${known[0]} (${short(p.asset)})`;
   return `${formatUnits(p.amount, 0)} base units of token ${short(p.asset)}`;
 }
 

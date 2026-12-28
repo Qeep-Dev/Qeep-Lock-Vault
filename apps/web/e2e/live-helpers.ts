@@ -2,7 +2,13 @@ import { readFileSync } from 'node:fs';
 import { expect, type Page } from '@playwright/test';
 
 /* Shared by the live app end-to-end tests (playwright.live.config.ts). */
-export const cfg = () => JSON.parse(readFileSync('test-results/live-e2e.json', 'utf8')) as { rpc: string; factory: string };
+export interface LiveCfg {
+  rpc: string;
+  factory: string;
+  /** 31337 unless the server runs a fork (fork-e2e-server.ts). */
+  chainId?: number;
+}
+export const cfg = () => JSON.parse(readFileSync(process.env.LIVE_CFG || 'test-results/live-e2e.json', 'utf8')) as LiveCfg;
 
 export async function rpc<T>(method: string, params: unknown[] = []): Promise<T> {
   const res = await fetch(cfg().rpc, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
@@ -22,14 +28,15 @@ export async function injectWallet(page: Page, account: string) {
     if (/Content Security Policy/i.test(m.text())) cspViolations.push(m.text());
   });
   await page.addInitScript(
-    ({ rpcUrl, account }) => {
+    ({ rpcUrl, account, chainId }) => {
       let id = 0;
+      const own = '0x' + chainId.toString(16);
       const send = async (method: string, params: unknown[] = []) => {
         if (method === 'eth_requestAccounts' || method === 'eth_accounts') return [account];
         if (method === 'eth_chainId') return ctl.chainId;
-        if (method === 'net_version') return '31337';
+        if (method === 'net_version') return String(chainId);
         if (method === 'wallet_switchEthereumChain' || method === 'wallet_addEthereumChain') {
-          if (ctl.chainId !== '0x7a69') ctl.emit('chainChanged', (ctl.chainId = '0x7a69'));
+          if (ctl.chainId !== own) ctl.emit('chainChanged', (ctl.chainId = own));
           return null;
         }
         if (method === 'wallet_requestPermissions' || method === 'wallet_getPermissions') return [{ parentCapability: 'eth_accounts' }];
@@ -46,7 +53,7 @@ export async function injectWallet(page: Page, account: string) {
         return j.result;
       };
       // Tests switch the wallet to another network or make it refuse the next transaction.
-      const ctl = { chainId: '0x7a69', rejectNext: false, sent: [] as unknown[], emit: (ev: string, ...a: unknown[]) => (listeners[ev] ?? []).forEach((f) => f(...a)) };
+      const ctl = { chainId: own, rejectNext: false, sent: [] as unknown[], emit: (ev: string, ...a: unknown[]) => (listeners[ev] ?? []).forEach((f) => f(...a)) };
       (window as unknown as { __wallet: typeof ctl }).__wallet = ctl;
       const listeners: Record<string, ((...a: unknown[]) => void)[]> = {};
       (window as unknown as { ethereum: unknown }).ethereum = {
@@ -58,7 +65,7 @@ export async function injectWallet(page: Page, account: string) {
         },
       };
     },
-    { rpcUrl: cfg().rpc, account },
+    { rpcUrl: cfg().rpc, account, chainId: cfg().chainId ?? 31337 },
   );
 }
 

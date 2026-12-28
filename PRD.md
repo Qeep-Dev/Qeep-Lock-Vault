@@ -339,7 +339,7 @@ Evidence is stored in the repository unless stated otherwise. The paths below ar
 | EV-36 | Indexer reorg tests on anvil + restart tests. P2 part (fixtures): `services/indexer/test/indexer.test.ts` (depth-5 reorg equals a from-scratch index and a full rebuild, restart resume, interrupted batch, duplicate replay). P3 part (anvil): `services/indexer/test/anvil.test.ts` (dropped blocks replaced by a longer branch; equals a from-scratch index) |
 | EV-37 | `.gas-snapshot` + table in the README |
 | EV-38 | `forge coverage` report + invariant output |
-| EV-39 | Mainnet fork test output (P3: mock) |
+| EV-39 | Mainnet fork test output (`contracts/test/MainnetFork.t.sol`, `apps/web/e2e/fork.spec.ts`; P3: mock) |
 | EV-40 | Beta gate and cap tests + E2E for the closed gate and for an ETH deposit above the limit |
 | EV-41 | Security review notes + sign-off |
 | EV-42 | `deployments/<chainId>.json`, explorer verification logs, fork rehearsal logs |

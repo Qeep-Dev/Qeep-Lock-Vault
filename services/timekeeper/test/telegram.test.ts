@@ -96,7 +96,7 @@ describe('TelegramTransport', () => {
 
 describe('notification formatting', () => {
   it('formats ETH amounts, times in the configured zone with UTC, and the time left', async () => {
-    const { formatUnits, formatTime, formatIn, formatMessage } = await import('../src/index');
+    const { formatAmount, formatUnits, formatTime, formatIn, formatMessage } = await import('../src/index');
     expect(formatUnits('500000000000000', 18)).toBe('0.0005');
     expect(formatUnits('1234500000000000000000', 18)).toBe('1,234.5');
     expect(formatUnits('1', 18)).toBe('<0.000001');
@@ -111,6 +111,10 @@ describe('notification formatting', () => {
     expect(text).toContain('Amount: 0.00005 ETH');
     expect(text).toContain('Ready at: 17 Dec 2026, 12:06 UTC+1 (11:06 UTC)');
     expect(text).not.toContain('base units');
+    // Mainnet tokens on the official list are named. The same address on another chain, or any other token, is not.
+    const usdg = { asset: '0x5fc5360d0400a0fd4f2af552add042d716f1d168', amount: '2500000' };
+    expect(formatAmount({ chainId: 4663, ...usdg })).toBe('2.5 USDG (0x5fc5…d168)');
+    expect(formatAmount({ chainId: 46630, ...usdg })).toBe('2,500,000 base units of token 0x5fc5…d168');
   });
 
   it('sends HTML with escaped values and URL buttons only for public links', async () => {

@@ -220,6 +220,9 @@ Notes:
 - `script/fork-rehearsal.sh` on a fork of 4663: passed, including every refused broadcast.
 - `test/MainnetFork.t.sol`: request, execute, and Spill pass with WETH, USDG, TSLA, NVDA, and SPY. One transfer costs
   58,483 to 77,467 gas including the 21,000 base cost, below `SPILL_TRANSFER_GAS`.
+- Issuer restrictions on the fork (December 28, 2026): when the issuer blocks the Backup address or pauses the Stock
+  Tokens, Spill still sends ETH, WETH, and USDG, and the Stock Tokens stay in the vault. A second Spill sends them once
+  the restriction ends. `execute` of a Stock Token from a blocked vault reverts and works after the block ends.
 - `CreateSafe.s.sol` simulated against 4663 without a broadcast: about 407,000 gas, 0.000016 ETH. `Deploy.s.sol` needs an
   existing Safe, so before step 3.6.5 it is only tested on the fork.
 

@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useConfig } from 'wagmi';
-import { zeroAddress, type Address, type Hex } from 'viem';
+import { isAddressEqual, parseEventLogs, zeroAddress, type Address, type Hex, type TransactionReceipt } from 'viem';
+import { qVaultAbi } from '@qeep/abi';
 import { ChangeKind, FIRST_RESERVED_LEAF, LEAVES, LOW_KEYS_WARNING, MAX_ASSETS, MAX_DELAY, MAX_TIMEKEEPERS, encodeChangeData } from '@qeep/sdk';
 import { confirmTx, discardOutbox, sendEth, sendOutbox, TxFailedError, type QIntent, type TxStageEvent } from '@/vault/actions';
 import { LIVE_NETWORK, explorerAddress, explorerTx } from '@/vault/chain';
@@ -34,6 +35,14 @@ const CHANGE_LABEL: Record<string, string> = {
   CANCEL_ADDR: 'Cancel-only address',
   ASSET_REMOVE: 'Remove asset from Spill',
 };
+
+/** Names the assets a Spill could not send, for example a token whose issuer refuses the transfer. Empty for other actions. */
+function spillLeftovers(receipt: TransactionReceipt, snap: VaultSnapshot): string {
+  const stayed = parseEventLogs({ abi: qVaultAbi, eventName: 'SpillAsset', logs: receipt.logs })
+    .filter((l) => isAddressEqual(l.address, snap.address) && !l.args.ok)
+    .map((l) => assetOf(snap, l.args.asset).symbol);
+  return stayed.length ? ` Not sent, still in the vault: ${stayed.join(', ')}. The token refused the transfer. Try again later, or check the backup address with the token issuer.` : '';
+}
 
 export function VaultApp({ address, view, requestId }: { address: Address; view: VaultView; requestId: bigint | null }) {
   const { snap, status, error, loading, reload } = useVault(address);
@@ -158,7 +167,7 @@ export function VaultApp({ address, view, requestId }: { address: Address; view:
         onDone={(receipt, leaf) => {
           const label = auth?.label ?? 'Action';
           setAuth(null);
-          done(`${label}: confirmed in block ${receipt.blockNumber}. One-time key ${leaf + 1} used.`);
+          done(`${label}: confirmed in block ${receipt.blockNumber}. One-time key ${leaf + 1} used.${spillLeftovers(receipt, snap)}`);
         }}
       />
     </>
@@ -502,7 +511,7 @@ function Deposit({ snap, onChanged }: { snap: VaultSnapshot; onChanged: () => vo
         </h2>
         <p className="card__sub" style={{ marginBottom: 0 }}>
           {room !== null && 'The ETH limit does not cover tokens, so keep token amounts small during the beta. '}
-          Some tokens, such as Stock Tokens, let their issuer pause transfers or restrict addresses. A vault cannot override that.
+          Some tokens, such as Stock Tokens, let their issuer pause transfers or restrict addresses. A vault cannot override that. QEEP counts tokens, and one Stock Token can stand for more or less than one share, so another app may show a different number.
         </p>
       </section>
       <section aria-labelledby="dbT">
