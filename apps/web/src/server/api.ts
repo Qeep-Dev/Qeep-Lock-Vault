@@ -9,9 +9,8 @@
  *   stale        200, meta.freshness = "stale" (lag above API_STALE_AFTER_SECONDS or indexer silent)
  *   not indexed  404 vault_not_indexed / request_not_indexed (read the chain directly, UF-18)
  *   unavailable  503 source_unavailable (no database configured or it cannot be reached)
- * meta.simulated = true when the index was filled from fixtures. meta.provisionalAbi stays true until the
- * mainnet contracts are deployed: the ABI is compiled (DR-29 reconciled) but event shapes can still change
- * until then. The API never accepts key material (DR-04, AC-44).
+ * meta.simulated = true when the index was filled from fixtures. meta.provisionalAbi is false since the
+ * mainnet contracts were deployed (December 29, 2026): event shapes no longer change (DR-29). The API never accepts key material (DR-04, AC-44).
  */
 import { MAINNET_ID, TESTNET_ID } from '@/config/deployment';
 import { QEEP_ENV } from '@/config/env';
@@ -66,7 +65,7 @@ export interface Meta {
   statusAgeSeconds: number | null;
   freshness: Freshness;
   simulated: boolean;
-  provisionalAbi: true;
+  provisionalAbi: false;
   observedAt: string;
   nextCursor?: string | null;
 }
@@ -83,7 +82,7 @@ export function buildMeta(chainId: number, s: StatusView | null, deps: Deps): Me
       statusAgeSeconds: null,
       freshness: 'unknown',
       simulated: false,
-      provisionalAbi: true,
+      provisionalAbi: false,
       observedAt,
     };
   const lag = s.indexedBlockTime ? Math.max(0, Math.floor((deps.now.getTime() - s.indexedBlockTime.getTime()) / 1000)) : null;
@@ -99,7 +98,7 @@ export function buildMeta(chainId: number, s: StatusView | null, deps: Deps): Me
     statusAgeSeconds: age,
     freshness,
     simulated: s.sourceKind === 'fixture',
-    provisionalAbi: true,
+    provisionalAbi: false,
     observedAt,
   };
 }

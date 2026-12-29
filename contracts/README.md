@@ -2,7 +2,7 @@
 
 Foundry project for `QVaultFactory`, `QVault` (EIP-1167 clones), and the `WotsVerifier` library. Phase 3. Decision references (`DR-xx`) point to the register in `CLAUDE.md` section 10.
 
-Status: deployed to Robinhood Chain Testnet (46630) on December 17, 2026 and verified on Blockscout; addresses in `deployments/46630.json`. Not deployed to mainnet; the source below differs from the testnet factory (DR-72, DR-73), while `QVault` is identical. DR-14 (Spill behavior), DR-15, DR-16, DR-21, and DR-22 were decided on December 11, 2026; the asset registry shape (DR-14) must be confirmed before the mainnet deployment.
+Status: deployed to Robinhood Chain Testnet (46630) on December 17, 2026 and verified on Blockscout; addresses in `deployments/46630.json`. Deployed to Robinhood Chain Mainnet (4663) on December 29, 2026 with vault creation limited to allowlisted wallets; addresses in `deployments/4663.json`. The source below is the mainnet source. The testnet factory differs from it (DR-72, DR-73), while `QVault` is identical.
 
 ## Layout
 
@@ -241,6 +241,26 @@ Notes:
   the restriction ends. `execute` of a Stock Token from a blocked vault reverts and works after the block ends.
 - Mainnet deployment (December 29, 2026): Safe 306,134 gas, factory and implementation 4,398,557 gas, at 0.0201 gwei.
   `VerifyDeployment.s.sol` passed on chain 4663. Addresses and transactions are in `deployments/README.md`.
+- Sources of both mainnet contracts: creation and runtime match on Sourcify (December 29, 2026).
+
+### Mainnet smoke test (chain 4663, December 29, 2026)
+
+Run in the live app with a private Q-Key. Vault `0x83113BB202bd1a57FDc22A97d4B73b45d44296AE`, 1-hour Drip, no Timekeeper.
+Every transaction succeeded at about 0.02 gwei. Gas is `gasUsed` of the receipt, with the L1 part included.
+
+| Step | Transaction | Gas |
+| --- | --- | ---: |
+| Safe allowlists the wallet | `0x802e2f88a9f1268f7857abe9c420b07802acec416ee8dcaa0d98e964d4a324af` | 112,580 |
+| `createVault` | `0x6d450ad509fbe94c673efeab9b56e63eef6c5a266a821a3cc0e2dcaa769d928a` | 289,907 |
+| Deposit 0.0005 ETH | `0xe2f4fc5d7c10b36af8f2193c880379bf6dc3c98abc0489a58183f6b83fd10589` | 29,551 |
+| Request #1, 0.0001 ETH | `0xc006d56c117581e1a5f993eb7273b09b73767b9698ad490b1a76d4be9d10d1f6` | 347,925 |
+| Cancel #1 with the Q-Key | `0xf6b30acfc4078be40b154f745e1c1ef2b3cc233916b02041d9205fb9ad5f5b01` | 218,762 |
+| Request #2, 0.0002 ETH | `0x2c58fa899c110f2714816c6383564f92770c76fb1c4f33d8e7cdc5fd7865b0ee` | 289,551 |
+| `execute` #2 after the Drip | `0x48273d3699eec34550430d22c1a68cab759eb7b0570323e23628d2da2164a3d8` | 77,148 |
+| Spill of the remaining 0.0005 ETH | `0xd81fd3c774a7354eed412a0acff10d3bafe897328453b1054337e164991e01a5` | 256,394 |
+
+Two more deposits of 0.0001 ETH each brought the total to 0.0007 ETH. Afterwards the vault holds 0 ETH, the Backup
+address received 0.0005 ETH, the destination of request #2 received 0.0002 ETH, and 4 of 1,024 keys are used.
 
 ## Known lint notes
 

@@ -51,7 +51,7 @@ Principles:
 | Chain reads | `apps/web/lib/chain` | viem client per environment, balance multicall, signing preflight | Caching in the service worker |
 | PostgreSQL | `services/db` (`@qeep/db`) | Drizzle schema, versioned SQL migrations, read queries, subscription service, target encryption | Become the source of truth |
 | API | `apps/web/src/app/api/v1` (handlers in `apps/web/src/server`) | Read endpoints, indexer status, subscriptions (DR-23) | Any endpoint that accepts key material |
-| Indexer | `services/indexer` (`@qeep/indexer`) | Log ingestion, checkpoints, reorgs, derived tables; provisional ABI in `src/abi.ts` (DR-29) | Write to the chain |
+| Indexer | `services/indexer` (`@qeep/indexer`) | Log ingestion, checkpoints, reorgs, derived tables; events from the compiled ABI in `src/abi.ts` (DR-29) | Write to the chain |
 | Timekeeper worker | `services/timekeeper` (`@qeep/timekeeper`) | Rule evaluation, outbox delivery, flag intents (P2); sending `flag` (P3) | Hold a Q-Key; cancel; execute |
 | Relayer (optional) | `services/relayer` | Forwards Q-Key-signed transactions | Modify payloads (impossible without invalidating the signature) |
 
@@ -275,7 +275,7 @@ Implemented in Phase 2. Source of truth for the schema: `services/db/src/schema.
 
 ## 8. Indexer
 
-Implementation: `services/indexer` (`Indexer` in `src/ingest.ts`, reducer in `src/derive.ts`, provisional ABI in `src/abi.ts`, decoding in `src/decode.ts`).
+Implementation: `services/indexer` (`Indexer` in `src/ingest.ts`, reducer in `src/derive.ts`, events from the compiled ABI in `src/abi.ts`, decoding in `src/decode.ts`).
 
 - **Source interface:** `ChainSource` (`head`, `safe`, `blocks`, `logs`) in `src/source.ts`. P2 ships `FixtureChain` (ABI-encoded fixture logs, reorgs, missing `safe` tag, duplicate logs, range limits, injected failures). The RPC implementation is P3 work (DR-40, DR-51) and must pass the same tests.
 - **Streams:** `factory` (`VaultCreated`), `vaults` (vault events by topic0 for known vaults plus vaults created in the same batch), `erc20_in` (`Transfer` with topic2 = a vault). The three streams advance in lockstep per batch.
@@ -320,7 +320,7 @@ Implemented in Phase 2 as Next.js route handlers (DR-23). Logic: `apps/web/src/s
 | `POST /subscriptions` | JSON `{ chainId, vault, channel: "telegram", rules }`, strict allowlist, ≤ 4 KB | `201 { id, startLink, startGroupLink, startLinkExpiresAt, managementToken }`; no target is stored. Both links carry the same one-time token with a chat type prefix (`p` private, `g` group); the webhook ignores a link sent from the other chat type without using it up | `no-store` |
 | `DELETE /subscriptions/:id` | `Authorization: Bearer <managementToken>` | `204`; removes the target and stops queued jobs | `no-store` |
 
-**Envelope.** Success: `{ data, meta }`. Error: `{ error: { code, message }, meta? }`. `meta` = `chainId`, `indexedBlock { number, hash, timestamp }` (the observed block), `headBlock`, `safeBlock`, `lagSeconds`, `statusAgeSeconds`, `freshness` (`fresh`/`stale`/`unknown`), `simulated` (true when `indexer_status.source_kind = 'fixture'`), `provisionalAbi: true` (until P3 reconciles the ABI), `observedAt`, and `nextCursor` on paged lists. `data` and `meta` come from one read-only transaction (same snapshot). Amounts and ids are decimal strings.
+**Envelope.** Success: `{ data, meta }`. Error: `{ error: { code, message }, meta? }`. `meta` = `chainId`, `indexedBlock { number, hash, timestamp }` (the observed block), `headBlock`, `safeBlock`, `lagSeconds`, `statusAgeSeconds`, `freshness` (`fresh`/`stale`/`unknown`), `simulated` (true when `indexer_status.source_kind = 'fixture'`), `provisionalAbi` (`false` since the mainnet deployment, DR-29), `observedAt`, and `nextCursor` on paged lists. `data` and `meta` come from one read-only transaction (same snapshot). Amounts and ids are decimal strings.
 
 **Result kinds.** Empty: `200` with `data: []`. Stale: `200` with `freshness: "stale"` when `lagSeconds > API_STALE_AFTER_SECONDS` (30, AC-31) or the indexer has not reported for `API_STATUS_MAX_AGE_SECONDS` (60). Not indexed: `404 vault_not_indexed` / `request_not_indexed` with `meta`, so the UI reads the chain directly (UF-18). Unavailable: `503 source_unavailable` when no database is configured or it fails (details are logged, never returned). Other errors: `400 invalid_param`, `400 unsupported_chain`, `413`, `415`, `429 rate_limited` (with `Retry-After`), `503 notifications_unavailable` (no bot configured, DR-44).
 

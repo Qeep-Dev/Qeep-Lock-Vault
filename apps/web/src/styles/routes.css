@@ -330,6 +330,7 @@ html[data-splash="leaving"] .launch__in{opacity:0;transform:scale(1.12)}
 .sel__list li[aria-selected="true"] b{font-weight:700}
 .sel__check{flex:none;width:20px;height:20px;color:var(--navy);stroke-width:2.4}
 .sel+.btn,.sel+div{margin-top:8px}
+.field+.btn{margin-top:14px}
 @keyframes sel-in{from{opacity:0;transform:translateY(-4px)}}
 @media (prefers-reduced-motion:reduce){.sel__list{animation:none}.sel__chev{transition:none}}
 

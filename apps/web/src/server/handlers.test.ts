@@ -48,7 +48,7 @@ describe('GET /api/v1/status', () => {
     expect(r.headers.get('cache-control')).toBe('public, max-age=5');
     expect(r.headers.get('x-robots-tag')).toBe('noindex, nofollow');
     expect(r.json.data).toMatchObject({ chainId: CHAIN, indexedBlock: 17, lagSeconds: 10, freshness: 'fresh' });
-    expect(r.json.meta).toMatchObject({ simulated: true, provisionalAbi: true, freshness: 'fresh', indexedBlock: { number: 17 } });
+    expect(r.json.meta).toMatchObject({ simulated: true, provisionalAbi: false, freshness: 'fresh', indexedBlock: { number: 17 } });
   });
 
   it('turns stale when the lag passes 30 s or the indexer stops reporting', async () => {
