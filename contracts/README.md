@@ -159,6 +159,22 @@ FACTORY_ADDRESS=$EXPECTED_FACTORY_ADDRESS SAFE_ADDRESS=$EXPECTED_SAFE_ADDRESS EX
 scripts/verification-input.sh $EXPECTED_FACTORY_ADDRESS $EXPECTED_SAFE_ADDRESS true $QEEP_ETH_CAP_WEI $QEEP_CAP_UNTIL
 ```
 
+Approved values (DR-46): gate on, `QEEP_ETH_CAP_WEI=500000000000000000`, `QEEP_CAP_UNTIL=1814054400` (2027-06-27 00:00
+UTC), no default assets. The deployer sends nothing else before the factory: the Safe uses nonce 0 and the factory nonce 1,
+and another transaction in between changes the factory address.
+
+### If a deployment step fails
+
+| Situation | Action |
+| --- | --- |
+| The script stops before sending (`require`, wrong chain, wrong address) | Nothing was sent. Do not remove the check. Fix the input and repeat the dry run |
+| The terminal closes, or the RPC fails during a broadcast | Do not send again yet. Read `cast nonce $DEPLOYER` and `cast code <expected address>`. Code present: continue with `VerifyDeployment`. Nonce unchanged and no code: repeat the dry run, then the broadcast |
+| The predicted Safe already has code | Anyone can create this Safe with the same owners, and the result is the same. Check its owners and threshold, then continue with the factory. The deployer nonce is then 0, so take the factory address from a new dry run |
+| The factory transaction reverts, or its nonce was used by another transaction | Take the new address from a new dry run and pin it. The old address is never used |
+| `VerifyDeployment` fails | Stop. Do not allowlist anyone and do not configure the app. The gate stays on, so nobody can create a vault. A fix means a new factory (DR-73) |
+| The deployer key is suspected to be stolen | It has no role after the deployment. Use another account to pay gas for Safe transactions |
+| One Safe owner key is lost or suspected to be stolen | The other two owners replace it with `swapOwner` |
+
 ### Safe actions
 
 `SAFE_ACTION` is `setAllowed`, `setBetaCap`, `setBetaGate`, `setDefaultAssets`, or `swapOwner`; the inputs of each are

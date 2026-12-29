@@ -165,7 +165,7 @@ Format: `REQ-<AREA>-nn` with one or more `AC-nn`. Every AC must be testable; its
 
 ### 7.9 Asset registry (AST)
 
-**REQ-AST-01 — Spill asset list.** *Registry shape and limits are a proposal until the mainnet deployment (DR-14).*
+**REQ-AST-01 — Spill asset list.** *Decided (DR-14).*
 - **AC-24:** A new vault inherits the factory's default asset list. The owner can add assets with the Q-Key (effective immediately) up to 16 assets. Removing an asset goes through the maximum delay. Spill only iterates assets in the list (DR-14).
 
 ### 7.10 Network and transactions (NET)
@@ -366,13 +366,13 @@ Evidence is stored in the repository unless stated otherwise. The paths below ar
 | --- | --- | --- | --- |
 | `TREE_HEIGHT` | 10 (1,024 leaves) | Brief | Decided |
 | WOTS+ | n=32, w=16, len=67, keccak256 | Brief, DR-15 | Assumed (variant) |
-| `MIN_DRIP` | 1 hour | Brief, HTML | Assumed (DR-12) |
+| `MIN_DRIP` | 1 hour | Brief, HTML | Decided (DR-12) |
 | UI Drip presets | 1 hour, 24 hours, 3 days, 7 days | HTML | Decided |
-| `MAX_DELAY` | 7 days | HTML | Assumed (DR-12) |
-| `MAX_TIMEKEEPERS` | 3 | HTML | Assumed (DR-13) |
-| `TK_MAX_EXT` | 8 hours, once per request | HTML | Assumed (DR-13) |
-| `MAX_ASSETS` | 16 | DR-14 | Assumed |
-| `RESERVED_LEAVES` | 8 | DR-16 | Assumed |
-| Low-key warning | ≤ 64 | DR-16 | Assumed |
+| `MAX_DELAY` | 7 days | HTML | Decided (DR-12) |
+| `MAX_TIMEKEEPERS` | 3 | HTML | Decided (DR-13) |
+| `TK_MAX_EXT` | 8 hours, once per request | HTML | Decided (DR-13) |
+| `MAX_ASSETS` | 16 | DR-14 | Decided |
+| `RESERVED_LEAVES` | 8 | DR-16 | Decided |
+| Low-key warning | ≤ 64 | DR-16 | Decided |
 | Chain | Testnet 46630, Mainnet 4663 | Brief | Needs official confirmation (DR-40) |
-| Beta cap | per asset | DR-20 | Values open (DR-46) |
+| Beta cap | 0.5 ETH per vault for 180 days | DR-20 | Decided (DR-46) |
