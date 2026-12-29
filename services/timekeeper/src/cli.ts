@@ -8,6 +8,7 @@
  */
 import { assertChainIsolated, connectPg, expireStartTokens, isAddress, loadServiceEnv, loadTargetKey, MAINNET_CHAIN_ID, parseRules, schemaName, type Hex } from '@qeep/db';
 import { deliverDue } from './deliver';
+import { runWorker } from './loop';
 import { planNotifications } from './plan';
 import { TelegramTransport } from './telegram';
 import { LogTransport, type Transport } from './transport';
@@ -57,7 +58,7 @@ for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => (stop = 
 
 try {
   await assertChainIsolated(h, chainId);
-  do {
+  const round = async () => {
     const p = await planNotifications(h, { chainId, botAddress: bot as Hex | null, flagRules, linkOrigin });
     const d = await deliverDue(h, transport, { key });
     const expired = await expireStartTokens(h);
@@ -65,8 +66,9 @@ try {
       console.log(
         `[timekeeper] planned ${p.jobs} jobs and ${p.intents} flag intents from ${p.events} events; delivery ${JSON.stringify(d)}; expired opt-ins ${expired}`,
       );
-    if (!once && !stop) await new Promise((r) => setTimeout(r, Number(process.env.TIMEKEEPER_POLL_MS || 5000)));
-  } while (!once && !stop);
+  };
+  if (once) await round();
+  else await runWorker(round, { pollMs: Number(process.env.TIMEKEEPER_POLL_MS || 5000), stopped: () => stop });
 } finally {
   await h.close();
 }

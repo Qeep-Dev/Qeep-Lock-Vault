@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useConfig } from 'wagmi';
-import { decodeEventLog, type Address, type Hex } from 'viem';
+import { decodeEventLog, zeroAddress, type Address, type Hex } from 'viem';
 import { qVaultFactoryAbi } from '@qeep/abi';
 import { MAX_TIMEKEEPERS } from '@qeep/sdk';
 import { LIVE_NETWORK } from '@/vault/chain';
@@ -95,7 +95,7 @@ export function Setup() {
     const b = checkAddress(backupAddr);
     const c = cancelAddr.trim() ? checkAddress(cancelAddr) : null;
     const errs: typeof addrErr = {};
-    if (!b) errs.backup = 'Enter a backup address: 0x followed by 40 hex characters.';
+    if (!b || b === zeroAddress) errs.backup = 'Enter a backup address: 0x followed by 40 hex characters.';
     if (cancelAddr.trim() && !c) errs.cancel = 'Enter a cancel-only address: 0x followed by 40 hex characters, or leave it empty.';
     if (b && c && b === c) errs.cancel = 'The cancel-only address must differ from the backup address.';
     setAddrErr(errs);

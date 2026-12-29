@@ -16,7 +16,7 @@
  * - A transaction-scoped advisory lock keeps one writer per chain.
  */
 import { rows, tables, withTx, type Db, type DbHandle, type Hex } from '@qeep/db';
-import { and, eq, gt, lt, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, lt, sql } from 'drizzle-orm';
 import { ERC20_EVENTS, FACTORY_EVENTS, VAULT_EVENTS, topic0 } from './abi';
 import { decodeLog, type DecodedEvent, type Stream } from './decode';
 import { applyEvent, rebuildVaults } from './derive';
@@ -26,6 +26,10 @@ const { indexedBlock, indexerCheckpoint, indexerStatus, vault, vaultEvent } = ta
 
 export const STREAMS: Stream[] = ['factory', 'vaults', 'erc20_in'];
 export const REORG_WINDOW = 256;
+/** Token deposits stored per vault and day. Anyone can emit `Transfer` logs that name a vault; balances come from the chain. */
+export const MAX_TRANSFERS_PER_DAY = 100;
+/** Steps without a range error before a reduced batch size doubles again. */
+const GROW_AFTER = 20;
 const LOCK_NAMESPACE = 0x51ee9; // "QEEP" indexer advisory lock namespace.
 
 export interface IndexerConfig {
@@ -65,15 +69,17 @@ const lc = (v: string) => v.toLowerCase() as Hex;
 const padTopic = (addr: string) => `0x${addr.slice(2).toLowerCase().padStart(64, '0')}` as Hex;
 
 export class Indexer {
+  private readonly maxBatchSize: number;
   private batchSize: number;
   private catchUpBatch: number;
+  private goodSteps = 0;
   constructor(
     private h: DbHandle,
     private src: ChainSource,
     private cfg: IndexerConfig,
   ) {
     if (src.chainId !== cfg.chainId) throw new Error(`Source chain ${src.chainId} does not match config chain ${cfg.chainId}`);
-    this.batchSize = cfg.batchSize ?? 500;
+    this.batchSize = this.maxBatchSize = cfg.batchSize ?? 500;
     this.catchUpBatch = cfg.catchUpBatch ?? 0;
   }
 
@@ -161,10 +167,17 @@ export class Indexer {
           this.log(`range too large, catch-up range now ${this.catchUpBatch}`);
         } else if (this.batchSize > 1) {
           this.batchSize = Math.max(1, Math.floor(this.batchSize / 2));
+          this.goodSteps = 0;
           this.log(`range too large, batch size now ${this.batchSize}`);
         }
       }
       throw err;
+    }
+
+    // One burst of logs must not leave the indexer with small steps for good.
+    if (this.batchSize < this.maxBatchSize && ++this.goodSteps >= GROW_AFTER) {
+      this.batchSize = Math.min(this.maxBatchSize, this.batchSize * 2);
+      this.goodSteps = 0;
     }
 
     const last = headers[headers.length - 1];
@@ -293,9 +306,42 @@ export class Indexer {
       ? decodeAll('vaults', await this.src.logs({ fromBlock: from, toBlock: to, address: vaults, topics: [topic0(VAULT_EVENTS)] }))
       : [];
     const deposits = vaults.length
-      ? decodeAll('erc20_in', await this.src.logs({ fromBlock: from, toBlock: to, topics: [topic0(ERC20_EVENTS), null, vaults.map(padTopic)] }))
+      ? await this.limitTransfers(decodeAll('erc20_in', await this.transferLogs(from, to, vaults)))
       : [];
     return [...factoryEvents, ...vaultEvents, ...deposits].sort((a, b) => a.log.blockNumber - b.log.blockNumber || a.log.logIndex - b.log.logIndex);
+  }
+
+  /** Token deposits are activity only, so a flood of them near the head is skipped instead of holding back vault events. */
+  private async transferLogs(from: number, to: number, vaults: Hex[]): Promise<RawLog[]> {
+    try {
+      return await this.src.logs({ fromBlock: from, toBlock: to, topics: [topic0(ERC20_EVENTS), null, vaults.map(padTopic)] });
+    } catch (err) {
+      if (!(err instanceof RangeTooLargeError) || to - from >= this.maxBatchSize) throw err;
+      this.log(`too many token transfers in ${from}..${to}, skipped`);
+      return [];
+    }
+  }
+
+  /** Keeps at most MAX_TRANSFERS_PER_DAY transfers per vault, so spam cannot fill the database. */
+  private async limitTransfers(events: DecodedEvent[]): Promise<DecodedEvent[]> {
+    if (!events.length) return events;
+    const vaults = [...new Set(events.map((e) => e.vault))];
+    const stored = await withTx(
+      this.h,
+      (tx) =>
+        tx
+          .select({ vault: vaultEvent.vault, n: sql<number>`count(*)::int` })
+          .from(vaultEvent)
+          .where(and(eq(vaultEvent.chainId, this.cfg.chainId), inArray(vaultEvent.vault, vaults), eq(vaultEvent.name, 'Transfer'), eq(vaultEvent.removed, false), sql`${vaultEvent.blockTime} > now() - interval '1 day'`))
+          .groupBy(vaultEvent.vault),
+      { readOnly: true },
+    );
+    const count = new Map(stored.map((r) => [r.vault, Number(r.n)]));
+    return events.filter((e) => {
+      const n = (count.get(e.vault) ?? 0) + 1;
+      count.set(e.vault, n);
+      return n <= MAX_TRANSFERS_PER_DAY;
+    });
   }
 
   private async handleReorg(checkpointBlock: number, head: number, safe: number): Promise<RunResult> {

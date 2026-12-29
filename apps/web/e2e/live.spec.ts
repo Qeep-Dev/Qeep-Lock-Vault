@@ -202,8 +202,11 @@ test('create a vault, deposit, request, cancel, execute, spill, then restore on 
 
   // UF-08 + UF-10: request 0.25 ETH, then cancel it with the Q-Key. Client navigation keeps the unlocked seed.
   const withdraw = async (amount: string) => {
-    await page.locator('#wTo').fill(dest);
+    await page.locator('#wTo').fill(vault);
     await page.locator('#wAmt').fill(amount);
+    await page.getByRole('button', { name: 'Review and authorize' }).click();
+    await expect(page.getByText('This address is the vault itself or the empty address.')).toBeVisible();
+    await page.locator('#wTo').fill(dest);
     if (amount === '0.25') {
       for (const vp of [{ name: 'mobile', width: 390, height: 844 }, { name: 'desktop', width: 1280, height: 900 }]) {
         await page.setViewportSize(vp);

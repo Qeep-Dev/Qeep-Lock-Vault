@@ -561,6 +561,8 @@ function Withdrawals({
     if (!v || v <= 0n) next.amount = 'Enter an amount greater than zero.';
     else if (v > available) next.amount = `Only ${fmtAmount(available, a.decimals)} ${a.symbol} is available to request.`;
     if (!dest) next.to = 'Enter a destination address: 0x followed by 40 hex characters.';
+    else if (dest === zeroAddress || dest === snap.address) next.to = 'Choose another destination. This address is the vault itself or the empty address.';
+    else if (dest === asset) next.to = 'This is the address of the token itself. Tokens sent there are lost.';
     if (delay < snap.config.defaultDrip) next.delay = `The delay cannot be shorter than this vault’s default Drip (${dripLabel(snap.config.defaultDrip)}).`;
     setErrs(next);
     if (Object.keys(next).length) return;
@@ -675,6 +677,8 @@ function Security({ snap, now, keys, onPrepared, qk, qkActive, ask, onChanged }:
     if (kind === ChangeKind.TK_ADD && c.timekeepers.length >= MAX_TIMEKEEPERS) return setErr('A vault can have up to 3 Timekeepers.');
     if (kind === ChangeKind.TK_REMOVE && !c.timekeepers.some((t) => t.toLowerCase() === a.toLowerCase())) return setErr('This address is not a Timekeeper of this vault.');
     if (kind === ChangeKind.ASSET_REMOVE && !c.assets.some((t) => t.toLowerCase() === a.toLowerCase())) return setErr('This token is not covered by Spill.');
+    if (kind === ChangeKind.BACKUP && (a === zeroAddress || a === snap.address)) return setErr('Choose another backup address. Spill cannot protect assets by sending them to this vault or to the empty address.');
+    if (kind === ChangeKind.BACKUP && a === c.cancelAddr) return setErr('The backup address must differ from the cancel-only address.');
     if (kind === ChangeKind.CANCEL_ADDR && a === c.backup) return setErr('The cancel-only address must differ from the backup address.');
     setErr('');
     ask({
