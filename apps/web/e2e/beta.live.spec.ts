@@ -35,7 +35,19 @@ test('gate before the Q-Key, ETH limit before the deposit, and a backup from ano
   await expect(gate).toContainText('Only wallets on the beta list');
   await expect(page.getByRole('button', { name: 'Create Q-Key' })).toHaveCount(0);
   await page.waitForLoadState('networkidle');
-  await page.getByTestId('connect-wallet').click();
+  await expect(gate).toContainText('Connect your wallet to create a vault');
+  expect((await new AxeBuilder({ page }).include('[data-testid="creation-gate"]').analyze()).violations).toEqual([]);
+  await page.screenshot({ path: 'test-results/live-gate-connect.png' });
+  // The card's own button opens the same picker and gets the focus back when the picker is closed.
+  const connect = gate.getByRole('button', { name: 'Connect wallet' });
+  await expect(async () => {
+    await connect.click({ timeout: 2000 });
+    await expect(page.getByRole('dialog', { name: 'Connect a wallet' })).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 30_000 });
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Connect a wallet' })).toBeHidden();
+  await expect(connect).toBeFocused();
+  await connect.click();
   await page.getByRole('button', { name: 'Browser wallet' }).first().click();
   await expect(gate).toContainText('This wallet is not on the beta list');
   expect((await new AxeBuilder({ page }).include('[data-testid="creation-gate"]').analyze()).violations).toEqual([]);
@@ -66,6 +78,7 @@ test('gate before the Q-Key, ETH limit before the deposit, and a backup from ano
   await expect(page.getByTestId('cap-error')).toHaveCount(0);
   await deposit.click();
   await expect(page.locator('.asset__bal b').first()).toHaveText('0.4 ETH', { timeout: 30_000 });
+  await expect(page.locator('#depAmt')).toHaveValue(''); // the form clears itself once the deposit is confirmed
   await page.locator('#depAmt').fill('0.2');
   await expect(page.getByTestId('cap-error')).toHaveText('You can add up to 0.1 ETH.');
   await expect(deposit).toBeDisabled();
