@@ -21,7 +21,7 @@ import {
   ev,
   newChain,
 } from '../fixtures/scenarios';
-import { DeepReorgError, Indexer, InconsistentSourceError, rebuildChain, RangeTooLargeError, backoffMs } from '../src/index';
+import { DeepReorgError, Indexer, InconsistentSourceError, rebuildChain, RangeTooLargeError, backoffMs, runLoop } from '../src/index';
 
 const handles: DbHandle[] = [];
 async function db() {
@@ -257,6 +257,22 @@ describe('interrupted writes and restarts', () => {
     expect(await new Indexer(h, chain, INDEXER_CONFIG).checkpoint()).toBeNull();
   });
 
+  it('the loop waits between polls once a batch reaches the target, also when the chain never stops', async () => {
+    const h = await db();
+    const chain = basicLifecycle(newChain(), 0);
+    const ix = new Indexer(h, chain, { ...INDEXER_CONFIG, catchUpBatch: 5 });
+    const stop = new AbortController();
+    const waits: number[] = [];
+    const sleep = async (ms: number) => {
+      waits.push(ms);
+      chain.mineEmpty(2);
+      if (waits.length === 3) stop.abort();
+    };
+    await runLoop(ix, { pollMs: 2000, signal: stop.signal, sleep, log: () => {} });
+    expect(waits).toEqual([2000, 2000, 2000]);
+    expect((await ix.checkpoint())?.block).toBe(chain.headNumber - 2);
+  });
+
   it('backoff grows exponentially with jitter and caps at 60 s', () => {
     expect(backoffMs(1, 500, 60_000, () => 0)).toBe(250);
     expect(backoffMs(1, 500, 60_000, () => 1)).toBe(500);
@@ -305,8 +321,8 @@ describe('confirmation depth (DR-27)', () => {
   });
 });
 
-describe('sparse catch-up below the safe tag', () => {
-  it('produces the same events and vault rows as full batches, then continues with full batches', async () => {
+describe('sparse reads', () => {
+  it('produce the same events and vault rows as full batches, below and above the safe tag', async () => {
     const snapshot = async (h: DbHandle) =>
       withTx(
         h,
@@ -336,6 +352,18 @@ describe('sparse catch-up below the safe tag', () => {
     expect(lines.some((l) => l.includes('(catch-up)'))).toBe(true);
     expect(lines.some((l) => /indexed \d+\.\.\d+: /.test(l))).toBe(true);
   });
+
+  it('near the head read two headers per step, not one per block', async () => {
+    const h = await db();
+    const chain = basicLifecycle(newChain(), 0);
+    chain.safeDepth = 200;
+    const ix = new Indexer(h, chain, { ...INDEXER_CONFIG, confirmation: 'head', fallbackDepth: 0, catchUpBatch: 1000 });
+    await ix.runUntilIdle();
+    chain.mineEmpty(150);
+    chain.calls = { logs: 0, blocks: 0 };
+    expect(await ix.runOnce()).toMatchObject({ kind: 'batch', to: chain.headNumber });
+    expect(chain.calls).toEqual({ logs: 3, blocks: 2 });
+  });
 });
 
 describe('reorgs (AC-36, fixture part)', () => {
@@ -364,11 +392,15 @@ describe('reorgs (AC-36, fixture part)', () => {
     return { original, base, branch };
   }
 
-  it('after a depth-5 reorg the read model equals a from-scratch index of the new canonical chain', async () => {
+  it.each([
+    ['full batches', {}],
+    ['sparse reads', { catchUpBatch: 1000, confirmation: 'head' as const, fallbackDepth: 0 }],
+  ])('after a depth-5 reorg the read model equals a from-scratch index of the new canonical chain (%s)', async (_name, mode) => {
     const { original, branch, base } = forkedChains();
     const expected = await referenceSnapshot(branch(base()));
     const h = await db();
-    const ix = new Indexer(h, original, { ...INDEXER_CONFIG, batchSize: 3 });
+    original.safeDepth = 'catchUpBatch' in mode ? 8 : 0;
+    const ix = new Indexer(h, original, { ...INDEXER_CONFIG, batchSize: 3, ...mode });
     await ix.runUntilIdle();
     expect((await snapshot(h)).requests.find((r) => r.requestId === '3' && r.vault === VAULT_A)?.closedVia).toBe('spill');
 
@@ -393,6 +425,27 @@ describe('reorgs (AC-36, fixture part)', () => {
     // A full rebuild from canonical events gives the same derived rows.
     await withTx(h, (tx) => rebuildChain(tx, INDEXER_CONFIG.chainId));
     expect(await snapshot(h)).toEqual(afterReorg);
+  });
+
+  it('sparse reads catch a reorg below the checkpoint that happens during a step', async () => {
+    const { original, branch, base } = forkedChains();
+    const expected = await referenceSnapshot(branch(base()));
+    const h = await db();
+    original.safeDepth = 8;
+    const ix = new Indexer(h, original, { ...INDEXER_CONFIG, batchSize: 3, catchUpBatch: 1000, confirmation: 'head', fallbackDepth: 0 });
+    await ix.runUntilIdle();
+    original.mineEmpty(1);
+    const logs = original.logs.bind(original);
+    original.logs = async (q) => {
+      original.logs = logs;
+      const got = await logs(q);
+      original.rollback(6);
+      branch(original);
+      return got;
+    };
+    expect(await ix.runOnce()).toMatchObject({ kind: 'reorg' });
+    await ix.runUntilIdle();
+    expect(await snapshot(h)).toEqual(expected);
   });
 
   it('reinstates a log that returns in a different block with the same transaction hash', async () => {

@@ -50,7 +50,7 @@ export class RpcChainSource implements ChainSource {
 
   /** Connects and refuses to run when the endpoint serves another chain. */
   static async connect(url: string, expectedChainId: number, opts: RpcSourceOptions = {}): Promise<RpcChainSource> {
-    const client = createPublicClient({ transport: http(url, { retryCount: 0, batch: opts.batch ? { batchSize: opts.batch } : false }) });
+    const client = createPublicClient({ transport: http(url, { retryCount: 2, retryDelay: 300, batch: opts.batch ? { batchSize: opts.batch } : false }) });
     const actual = await client.getChainId();
     if (actual !== expectedChainId) throw new Error(`RPC serves chain ${actual}, expected ${expectedChainId}`);
     return new RpcChainSource(expectedChainId, client, opts);
@@ -65,7 +65,8 @@ export class RpcChainSource implements ChainSource {
     try {
       const b = await this.client.getBlock({ blockTag: 'safe' });
       return b?.number == null ? null : Number(b.number);
-    } catch {
+    } catch (e) {
+      if (isRateLimit(e)) throw e; // The tag exists; the loop retries.
       return null;
     }
   }

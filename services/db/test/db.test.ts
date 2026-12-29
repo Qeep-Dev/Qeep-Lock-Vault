@@ -52,6 +52,46 @@ describe('assertChainIsolated', () => {
   });
 });
 
+describe('withTx on pooled connections', () => {
+  const dead = Object.assign(new Error('Connection terminated unexpectedly'));
+  const fakePool = (deadBegins: number, failOn = 'begin') => {
+    const log: string[] = [];
+    let taken = 0;
+    const connect = async () => {
+      const broken = taken++ < deadBegins;
+      return {
+        query: async (q: { text: string }) => {
+          if (broken && q.text.startsWith(failOn)) throw dead;
+          log.push(q.text);
+          return { rows: [] };
+        },
+        on: () => undefined,
+        off: () => undefined,
+        release: (destroy?: boolean) => void log.push(destroy ? 'destroy' : 'release'),
+      };
+    };
+    return { log, h: { schema: 'qeep_test', kind: 'pg', pool: { connect } } as unknown as DbHandle };
+  };
+
+  it('replaces connections that died while idle and returns every one of them', async () => {
+    const { h, log } = fakePool(3);
+    let runs = 0;
+    await expect(withTx(h, async () => ++runs)).resolves.toBe(1);
+    expect(runs).toBe(1);
+    expect(log).toEqual(['destroy', 'destroy', 'destroy', 'begin', 'SET LOCAL search_path TO "qeep_test"', 'commit', 'release']);
+  });
+
+  it('gives up after a few tries and never repeats work that already started', async () => {
+    const all = fakePool(99);
+    await expect(withTx(all.h, async () => 1)).rejects.toThrow();
+    expect(all.log).toEqual(Array(6).fill('destroy'));
+    const late = fakePool(99, 'commit');
+    let runs = 0;
+    await expect(withTx(late.h, async () => ++runs)).rejects.toThrow();
+    expect(runs).toBe(1);
+  });
+});
+
 describe('loadServiceEnv', () => {
   it('refuses a missing file and a shell that already has values', () => {
     expect(() => loadServiceEnv('DATABASE_URL', { QEEP_ENV_FILE: 'services/.env.none.local' } as never)).toThrow(/not found/);

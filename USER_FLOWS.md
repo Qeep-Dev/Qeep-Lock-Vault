@@ -28,6 +28,7 @@ Initial demo vault ("Preloaded demo vault"): balances 2.40 ETH, 1,200.00 EXM, 8.
 | `/demo` | Redirects to `/demo/overview` | noindex | P1 |
 | `/app` | Launch App entry. P1: accurate integration status, disabled live options, obvious path to `/demo/overview`. P3: connect, choose/create/restore a vault | noindex | P1 entry, P3 live |
 | `/app/states` | Gallery of live UI states (wrong network, stale data, offline, RPC error, pending confirmation, Q-Key locked/missing, role actions, backup and restore forms), every state labelled as a mock | noindex; not built for Mainnet | P1 |
+| any unknown address | QEEP 404 page with links to the app and the website (`src/app/not-found.tsx`), status 404 | noindex | P3 |
 | `/offline` | Offline fallback page served by the service worker | noindex | P1 |
 | `/app/setup` | Real vault setup | noindex | P3 |
 | `/app/restore` | Restore from a Q-Key backup | noindex | P3 |

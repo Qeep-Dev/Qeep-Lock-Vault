@@ -36,3 +36,10 @@ export const SITE_DESCRIPTION =
     : QEEP_ENV === 'mainnet'
       ? 'QEEP is a personal vault with hash-based authorization and a withdrawal delay you control. In beta on Robinhood Chain: start with a small amount.'
       : 'QEEP is a personal vault with hash-based authorization and a withdrawal delay you control. Design prototype with fictional data.';
+
+/** Share card fields of every page. A page's own `openGraph` replaces the layout's, image included, so pages spread this. */
+export const OPEN_GRAPH = {
+  type: 'website',
+  siteName: 'QEEP',
+  images: { url: '/opengraph-image', width: 1200, height: 630, alt: 'QEEP: Qeep it. Even from quantum. A navy padlock shaped like the letter Q.' },
+} as const;

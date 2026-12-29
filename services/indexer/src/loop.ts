@@ -19,7 +19,8 @@ export async function runLoop(
     try {
       const r = await indexer.runOnce();
       failures = 0;
-      if (r.kind === 'idle') await sleep(opts.pollMs);
+      // On a fast chain new blocks arrive during every step, so waiting only when idle would never wait.
+      if (r.kind === 'idle' || (r.kind === 'batch' && r.caughtUp)) await sleep(opts.pollMs);
     } catch (err) {
       if (err instanceof DeepReorgError) throw err; // Needs an operator: run a full rebuild.
       failures++;

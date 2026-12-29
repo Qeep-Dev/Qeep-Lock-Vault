@@ -1155,10 +1155,10 @@ export function Tech() {
         <div className="wrap tech__in">
           <div className="tech__head">
             <h2 id="techTitle" data-rv>
-              How the MVP is built.
+              {ENV_COPY ? ENV_COPY.tech.title : 'How the MVP is built.'}
             </h2>
             <p data-rv style={{ '--i': '1' } as CSSProperties}>
-              The planned design, for readers who want the mechanics. Each withdrawal request requires a one-time Q-Key signature. A regular wallet key only pays for gas, or is not involved at all when a relayer submits.
+              {ENV_COPY ? ENV_COPY.tech.lede : 'The planned design, for readers who want the mechanics.'} Each withdrawal request requires a one-time Q-Key signature. A regular wallet key only pays for gas, or is not involved at all when a relayer submits.
             </p>
           </div>
           <div className="pipe" data-rv aria-label="Path of a withdrawal: your device signs, the vault verifies and queues, the Drip runs, then anyone can execute.">

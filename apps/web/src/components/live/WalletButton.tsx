@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { BaseError, UserRejectedRequestError } from 'viem';
 import { useAccount, useConnect, useConnectors, useDisconnect, type Connector } from 'wagmi';
 import { LIVE_NETWORK } from '@/vault/chain';
@@ -53,6 +53,10 @@ function WalletIcon({ c }: { c: Connector }) {
   );
 }
 
+const noStore = () => () => undefined;
+/** False on the server and during hydration, true right after. */
+const useMounted = () => useSyncExternalStore(noStore, () => true, () => false);
+
 const OPEN_PICKER = 'qeep:open-wallet-picker';
 /** Opens the wallet picker from a page's own "Connect wallet" button, which gets the focus back if the user closes it. */
 export const openWalletPicker = (from: HTMLElement) => window.dispatchEvent(new CustomEvent(OPEN_PICKER, { detail: from }));
@@ -60,6 +64,7 @@ export const openWalletPicker = (from: HTMLElement) => window.dispatchEvent(new 
 export function WalletButton() {
   const { address, isConnected, chainId, connector } = useAccount();
   const connectors = useConnectors();
+  const mounted = useMounted();
   const { connectAsync } = useConnect();
   const { disconnectAsync, disconnect } = useDisconnect();
   const [switching, setSwitching] = useState(false);
@@ -127,7 +132,8 @@ export function WalletButton() {
   const net = LIVE_NETWORK;
   const target = net.chain.id;
   const wrong = isConnected && chainId !== target;
-  const list = visibleConnectors(connectors);
+  // WalletConnect and announced wallets exist in the browser only, so the server cannot render them.
+  const list = mounted ? visibleConnectors(connectors) : [];
 
   function close() {
     if (busy) return;

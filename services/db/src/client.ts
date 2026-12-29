@@ -20,6 +20,8 @@ export interface DbHandle {
   /** Postgres schema holding the QEEP tables (QEEP_DB_SCHEMA). */
   schema: string;
   kind: 'pg' | 'pglite';
+  /** Set for real PostgreSQL connections, so that withTx can manage the connection itself. */
+  pool?: Pick<pg.Pool, 'connect'>;
   close(): Promise<void>;
 }
 
@@ -52,10 +54,10 @@ export function sslConfig(): pg.PoolConfig['ssl'] {
 }
 
 export function connectPg(url: string, schemaOverride?: string, opts: { max?: number } = {}): DbHandle {
-  const pool = new pg.Pool({ connectionString: url, max: opts.max ?? 5, ssl: sslConfig(), idleTimeoutMillis: 10_000 });
+  const pool = new pg.Pool({ connectionString: url, max: opts.max ?? 5, ssl: sslConfig(), idleTimeoutMillis: 10_000, connectionTimeoutMillis: 10_000 });
   // Connection errors must never print the connection string.
   pool.on('error', (err) => console.error(`[db] pool error: ${err.message}`));
-  return { db: drizzle(pool, { schema }) as unknown as Db, schema: schemaName(schemaOverride), kind: 'pg', close: () => pool.end() };
+  return { db: drizzle(pool, { schema }) as unknown as Db, schema: schemaName(schemaOverride), kind: 'pg', pool, close: () => pool.end() };
 }
 
 let shared: DbHandle | null | undefined;
@@ -74,13 +76,49 @@ export function setSharedDb(handle: DbHandle | null | undefined): void {
 }
 
 export async function withTx<T>(h: DbHandle, fn: (tx: Db) => Promise<T>, opts: { readOnly?: boolean } = {}): Promise<T> {
-  return h.db.transaction(
-    async (tx) => {
-      await tx.execute(sql.raw(`SET LOCAL search_path TO "${h.schema}"`));
-      return fn(tx as unknown as Db);
-    },
-    opts.readOnly ? { accessMode: 'read only' } : undefined,
-  );
+  let started = false;
+  const run = (db: Db) =>
+    db.transaction(
+      async (tx) => {
+        started = true;
+        await tx.execute(sql.raw(`SET LOCAL search_path TO "${h.schema}"`));
+        return fn(tx as unknown as Db);
+      },
+      opts.readOnly ? { accessMode: 'read only' } : undefined,
+    );
+  if (!h.pool) return run(h.db);
+  // The connection is taken and returned here, not by Drizzle: Drizzle never returns one whose BEGIN fails, and a few
+  // of those empty the pool for good. A serverless host freezes idle instances, so after a pause every pooled
+  // connection can be dead. BEGIN then fails before any work was done, and the next connection is tried.
+  for (let attempt = 1; ; attempt++) {
+    const client = await h.pool.connect();
+    let lost = false;
+    // The pool listens for errors only while it holds the connection. Without a listener here, a dropped connection is
+    // an unhandled 'error' event and ends the process. The failed query reports the problem.
+    const onError = () => void (lost = true);
+    client.on('error', onError);
+    try {
+      return await run(drizzle(client, { schema }) as unknown as Db);
+    } catch (err) {
+      lost ||= connectionLost(err);
+      if (!lost || started || attempt >= MAX_CONNECTION_TRIES) throw err;
+    } finally {
+      client.off('error', onError);
+      client.release(lost);
+    }
+  }
+}
+
+/** One more than the largest pool in use (DATABASE_POOL_MAX 3, workers 5). */
+const MAX_CONNECTION_TRIES = 6;
+
+/** The server or the network closed the connection. Drizzle wraps the driver's error in `cause`. */
+function connectionLost(err: unknown): boolean {
+  for (let e = err as { message?: string; code?: string; cause?: unknown } | undefined, i = 0; e && i < 5; e = e.cause as typeof e, i++) {
+    if (/^(ECONNRESET|EPIPE|57P01|57P02|57P05|08\d{3})$/.test(e.code ?? '')) return true;
+    if (/connection terminated|client has encountered a connection error|not queryable|server closed the connection/i.test(e.message ?? '')) return true;
+  }
+  return false;
 }
 
 /** Runs raw SQL and returns rows, independent of the driver's result shape. */

@@ -1,7 +1,7 @@
 import { ENV_COPY } from '@/config/envCopy';
 import type { Metadata } from 'next';
 import { PageFrame } from '@/components/site/PageFrame';
-import { QEEP_ENV, SITE_URL } from '@/config/env';
+import { OPEN_GRAPH, QEEP_ENV, SITE_URL } from '@/config/env';
 
 /*
  * /how-it-works (DR-25, AC-46). The steps, the roles matrix, and "QEEP is not" reuse approved copy from
@@ -15,7 +15,7 @@ export const metadata: Metadata = {
   title: 'How it works · QEEP',
   description: DESCRIPTION,
   alternates: SITE_URL ? { canonical: '/how-it-works' } : undefined,
-  openGraph: { title: 'How it works · QEEP', description: DESCRIPTION, url: '/how-it-works' },
+  openGraph: { ...OPEN_GRAPH, title: 'How it works · QEEP', description: DESCRIPTION, url: '/how-it-works' },
 };
 
 const STEPS: [string, string][] = [
