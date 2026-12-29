@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { encodeAbiParameters, encodeFunctionData, pad, parseAbi, type Hex } from 'viem';
-import { backUpQKey, cfg, injectWallet, noCspViolations, rpc } from './live-helpers';
+import { backUpQKey, cfg, injectWallet, noCspViolations, roomyButtons, rpc } from './live-helpers';
 
 /*
  * Live app end-to-end on local anvil (AC-26, AC-30, UF-04, UF-05, UF-07, UF-08, UF-10, UF-12, UF-13, UF-14, UF-16, UF-17,
@@ -61,6 +61,7 @@ test('create a vault, deposit, request, cancel, execute, spill, then restore on 
   await page.waitForLoadState('networkidle');
   await expect(page.getByRole('heading', { name: 'QEEP app' })).toBeVisible();
   await expect(page.getByText('No vaults on this device.')).toBeVisible();
+  await roomyButtons(page, 'home');
   await page.getByRole('link', { name: 'Create a vault' }).first().click();
   await page.waitForURL(/\/app\/setup/);
   await page.waitForLoadState('networkidle');
@@ -73,18 +74,24 @@ test('create a vault, deposit, request, cancel, execute, spill, then restore on 
   }).toPass({ timeout: 120_000 });
   const { file, pass } = await backUpQKey(page);
   PASS = pass;
+  await roomyButtons(page, 'setup: Drip');
   await page.getByText('1 hour', { exact: true }).click();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.locator('#ba').fill(backup);
   await page.locator('#ca').fill(cancelOnly);
+  await roomyButtons(page, 'setup: addresses');
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await roomyButtons(page, 'setup: Timekeepers');
   await page.locator('#tk').fill(timekeeper);
   await page.getByRole('button', { name: 'Add Timekeeper' }).click();
+  await roomyButtons(page, 'setup: Timekeeper added');
+  await page.screenshot({ path: 'test-results/live-setup-timekeepers.png' });
   await page.getByRole('button', { name: 'Review' }).click();
   await page.getByTestId('connect-wallet').click();
   await page.getByRole('button', { name: 'Browser wallet' }).first().click();
   // UF-21: a name another vault on this device uses is refused before the wallet opens.
   await page.evaluate(() => localStorage.setItem('qeep:vault-name:31337:0x00000000000000000000000000000000000000aa', 'Family savings'));
+  await roomyButtons(page, 'setup: review');
   await page.locator('#newVaultName').fill('family savings');
   await page.getByRole('button', { name: 'Create vault' }).click();
   await expect(page.locator('#newVaultNameE')).toContainText('already uses this name');
@@ -126,6 +133,7 @@ test('create a vault, deposit, request, cancel, execute, spill, then restore on 
   // UF-05: a reload wipes the unlocked seed; the passphrase unlocks it again.
   await page.reload();
   await expect(page.getByTestId('unlock-panel')).toBeVisible({ timeout: 30_000 });
+  await roomyButtons(page, 'unlock');
   await page.locator('#unlockPass').fill('wrong passphrase!!');
   await page.getByRole('button', { name: 'Unlock Q-Key' }).click();
   await expect(page.getByText('That passphrase did not unlock this Q-Key.')).toBeVisible({ timeout: 30_000 });
@@ -142,6 +150,7 @@ test('create a vault, deposit, request, cancel, execute, spill, then restore on 
   // UF-07: deposit 1 ETH from the wallet.
   await page.getByRole('link', { name: 'Deposit', exact: true }).first().click();
   await page.waitForURL(/\/deposit$/);
+  await roomyButtons(page, 'deposit');
   await page.locator('#depAmt').fill('1');
   await watchSync(page);
   await page.getByRole('button', { name: 'Deposit ETH' }).click();
@@ -213,15 +222,18 @@ test('create a vault, deposit, request, cancel, execute, spill, then restore on 
     await page.getByRole('button', { name: 'Review and authorize' }).click();
     const dlg = page.locator('dialog[open]');
     await expect(dlg.getByText(/One-time key \d+ of 1,024/)).toBeVisible({ timeout: 30_000 });
+    await roomyButtons(page, 'authorize dialog');
     await dlg.getByRole('button', { name: 'Authorize with Q-Key' }).click();
     await expect(page.getByTestId('toast')).toContainText('confirmed', { timeout: 60_000 });
   };
   await page.getByRole('link', { name: 'Withdrawals', exact: true }).click();
   await page.waitForURL(/\/withdrawals$/);
+  await roomyButtons(page, 'withdrawals');
   await withdraw('0.25');
   const toast = (kind: string) => page.locator(`[data-testid="event-toast"][data-kind="${kind}"]`).first();
   await expect(toast('request')).toContainText(/Withdrawal requested #1.*0\.25 ETH to/, { timeout: 10_000 });
   await expect(page.getByTestId('req-1')).toContainText('Pending', { timeout: 30_000 });
+  await roomyButtons(page, 'withdrawals: pending');
   await page.getByTestId('req-1').getByRole('button', { name: 'Cancel with Q-Key' }).click();
   await page.locator('dialog[open]').getByRole('button', { name: 'Cancel with Q-Key' }).click();
   await expect(page.getByTestId('toast')).toContainText('Cancel W-01: confirmed', { timeout: 60_000 });
@@ -240,6 +252,7 @@ test('create a vault, deposit, request, cancel, execute, spill, then restore on 
   await tk.getByTestId('connect-wallet').click();
   await tk.getByRole('button', { name: 'Browser wallet' }).first().click();
   await tk.getByTestId('req-2').getByRole('link', { name: 'All actions' }).click();
+  await roomyButtons(tk, 'request detail');
   await tk.getByTestId('req-2').getByLabel('Extend by').click();
   await tk.getByRole('option', { name: '2 hours' }).click();
   await tk.setViewportSize({ width: 390, height: 844 });
@@ -255,6 +268,7 @@ test('create a vault, deposit, request, cancel, execute, spill, then restore on 
   await rpc('evm_increaseTime', [7200]);
   await rpc('evm_mine');
   await expect(page.getByTestId('req-2')).toContainText('Ready to execute', { timeout: 30_000 });
+  await roomyButtons(page, 'withdrawals: ready');
   await page.getByTestId('req-2').getByRole('button', { name: 'Execute withdrawal' }).click();
   await expect(page.getByTestId('req-2')).toContainText('Executed', { timeout: 60_000 });
   // Closed requests are rows with a status badge; time and link need the event, which arrives with the toast.
@@ -274,7 +288,9 @@ test('create a vault, deposit, request, cancel, execute, spill, then restore on 
   const before = BigInt(await rpc<string>('eth_getBalance', [backup, 'latest']));
   await page.getByRole('link', { name: 'Security', exact: true }).click();
   await page.waitForURL(/\/security$/);
+  await roomyButtons(page, 'security');
   await page.getByRole('button', { name: 'Emergency Spill…' }).click();
+  await roomyButtons(page, 'Spill dialog');
   await page.locator('dialog[open]').getByRole('button', { name: 'Authorize and spill' }).click();
   await expect(page.getByTestId('toast')).toContainText('Emergency Spill: confirmed', { timeout: 60_000 });
   const after = BigInt(await rpc<string>('eth_getBalance', [backup, 'latest']));
@@ -285,6 +301,7 @@ test('create a vault, deposit, request, cancel, execute, spill, then restore on 
   // Three Q-Key leaves used (request, cancel, request) plus Spill.
   await page.getByRole('link', { name: 'Overview', exact: true }).click();
   await expect(page.getByText('1,020 of 1,024')).toBeVisible({ timeout: 30_000 });
+  await roomyButtons(page, 'overview');
 
   // Recent activity: everything from this session, straight from the chain, in compact rows.
   const feed = page.getByTestId('activity');
@@ -313,11 +330,14 @@ test('create a vault, deposit, request, cancel, execute, spill, then restore on 
   await p2.goto('/app/restore');
   await p2.waitForLoadState('networkidle');
   await p2.locator('#rf').setInputFiles(file);
+  await roomyButtons(p2, 'restore');
   await p2.locator('#rp').fill(PASS);
   await p2.getByRole('button', { name: 'Restore Q-Key' }).click();
   await expect(p2.getByTestId('vault-matches')).toContainText(backup, { timeout: 180_000, ignoreCase: true });
+  await roomyButtons(p2, 'restore: vault found');
   await p2.getByRole('button', { name: 'This is my vault' }).click();
   await expect(p2.getByRole('heading', { name: 'Q-Key restored' })).toBeVisible({ timeout: 180_000 });
+  await roomyButtons(p2, 'restore: done');
   await p2.getByRole('link', { name: 'Open vault' }).click();
   await p2.waitForURL(new RegExp(`/app/v/31337/${vault}/overview`));
   await expect(p2.getByText('1,020 of 1,024')).toBeVisible({ timeout: 30_000 });
@@ -339,6 +359,7 @@ test('create a vault, deposit, request, cancel, execute, spill, then restore on 
   await expect(p2.getByText(/until it applies/)).toBeVisible({ timeout: 30_000 });
 
   // UF-15 + AC-30: the cancel-only wallet cancels the pending change without the Q-Key.
+  await roomyButtons(p2, 'security: pending change');
   await p2.getByRole('button', { name: 'Cancel from cancel-only address' }).click();
   await expect(p2.getByText('No pending changes.')).toBeVisible({ timeout: 60_000 });
 
@@ -410,6 +431,7 @@ test('create a vault, deposit, request, cancel, execute, spill, then restore on 
   const suggestion = p2.getByTestId('spill-suggestions');
   await expect(suggestion).toContainText('5 TEST', { timeout: 30_000 });
   await suggestion.screenshot({ path: 'test-results/live-suggestion.png' });
+  await roomyButtons(p2, 'overview: suggestion');
   await suggestion.getByRole('button', { name: 'Add to Spill' }).click();
   await p2.locator('dialog[open]').getByRole('button', { name: 'Authorize with Q-Key' }).click();
   await expect(p2.getByTestId('toast')).toContainText('Asset added: TEST: confirmed', { timeout: 60_000 });
@@ -446,6 +468,14 @@ test('create a vault, deposit, request, cancel, execute, spill, then restore on 
   await nt.screenshot({ path: 'test-results/live-rules.png' });
   await nt.getByRole('button', { name: /Telegram/ }).first().click();
   await expect.poll(() => posted.rules).toMatchObject({ amountAbove: { '0x0000000000000000000000000000000000000000': '500000000000000000' } });
+  await roomyButtons(p2, 'notifications: rules');
+  await p2.unroute('**/api/v1/subscriptions');
+  await p2.route('**/api/v1/subscriptions', (r) =>
+    r.fulfill({ status: 201, json: { data: { id: 'x', startLink: 'https://t.me/x?start=x', startGroupLink: 'https://t.me/x?startgroup=x', startLinkExpiresAt: new Date(Date.now() + 9e8).toISOString(), managementToken: 'x' } } }),
+  );
+  await nt.getByRole('button', { name: 'Connect Telegram' }).click();
+  await expect(nt.getByRole('link', { name: 'Add to a Telegram group' })).toBeVisible();
+  await roomyButtons(p2, 'notifications: links');
 
   // UF-06 after a rotation: VaultCreated only knows the first root, so the vault is found through its root change.
   // Someone else creates a vault that names the same root with their own backup address: both are shown with their

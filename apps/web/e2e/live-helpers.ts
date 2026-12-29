@@ -69,19 +69,51 @@ export async function injectWallet(page: Page, account: string) {
   );
 }
 
+/**
+ * No button sits closer than 7 px (the design's help text spacing) above or below a field, a text, or another button of the same card, on a desktop and a
+ * phone width. Text-only buttons (.btn--quiet) carry their own white space and are left out.
+ */
+export async function roomyButtons(page: Page, view: string) {
+  const before = page.viewportSize()!;
+  for (const size of [{ width: 390, height: 844 }, before]) {
+    await page.setViewportSize(size);
+    const tight = await page.evaluate(() => {
+      const shown = (e: Element) => e.checkVisibility({ visibilityProperty: true }) && e.getBoundingClientRect().height > 0;
+      const name = (e: Element) => e.textContent?.trim().slice(0, 40) || e.id || e.tagName.toLowerCase();
+      const out: string[] = [];
+      for (const b of document.querySelectorAll('.btn:not(.btn--quiet)')) {
+        if (!shown(b)) continue;
+        const r = b.getBoundingClientRect();
+        for (const o of b.closest('dialog,.card,section,form')?.querySelectorAll('input,.sel,p,ul,ol,dl,label,h2,h3,.btn') ?? []) {
+          if (o === b || o.contains(b) || b.contains(o) || !shown(o)) continue;
+          const q = o.getBoundingClientRect();
+          if (Math.min(r.right, q.right) - Math.max(r.left, q.left) < 4) continue;
+          const gap = Math.max(r.top - q.bottom, q.top - r.bottom);
+          if (gap > -4 && gap < 6.5) out.push(`"${name(b)}" is ${gap.toFixed(1)} px from "${name(o)}"`);
+        }
+      }
+      return out;
+    });
+    expect.soft(tight, `${view} at ${size.width} px`).toEqual([]);
+  }
+}
+
 /** Creates and backs up a Q-Key with the generated passphrase; the caller has already opened step 1. */
 export async function backUpQKey(page: Page, button = 'Download Q-Key backup'): Promise<{ file: string; pass: string }> {
   await expect(page.getByText('Root ready.')).toBeVisible({ timeout: 180_000 });
+  await roomyButtons(page, 'Q-Key ready');
   await page.getByRole('button', { name: 'Continue to backup' }).click();
   // Generated passphrase (default): 7 words, saved by the user before the backup can be downloaded.
   const words = await page.getByTestId('generated-passphrase').locator('li').allInnerTexts();
   const pass = words.map((w) => w.trim()).join(' ');
   expect(words).toHaveLength(7);
   await expect(page.getByRole('button', { name: button })).toBeDisabled();
+  await roomyButtons(page, 'Q-Key passphrase');
   await page.getByText('I saved this passphrase in a safe place').click();
   const dl = page.waitForEvent('download');
   await page.getByRole('button', { name: button }).click();
   const file = await (await dl).path();
+  await roomyButtons(page, 'Q-Key backup check');
   await page.locator('#bf').setInputFiles(file);
   await page.locator('#pp3').fill(pass);
   await page.getByRole('button', { name: 'Confirm backup' }).click();
