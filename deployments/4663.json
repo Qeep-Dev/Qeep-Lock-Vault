@@ -1,0 +1,13 @@
+{
+  "abi": "@qeep/abi (packages/abi/src/generated.ts)",
+  "betaGate": true,
+  "capUntil": 1814054400,
+  "chainId": 4663,
+  "commit": "ea4327c",
+  "defaultAssets": [],
+  "ethCapWei": "500000000000000000",
+  "factory": "0x601285c2CFd0cc12F64ae0A83B0C3225b65c5856",
+  "factoryOwner": "0x1341BDE76d0C0A03Fb66619e2b2f68Db4d87da4a",
+  "implementation": "0x7ac4CE627A113ea542f2B847378D29adF3C61bcd",
+  "indexerStartBlock": 148914573
+}
