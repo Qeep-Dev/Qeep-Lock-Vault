@@ -53,6 +53,10 @@ function WalletIcon({ c }: { c: Connector }) {
   );
 }
 
+const OPEN_PICKER = 'qeep:open-wallet-picker';
+/** Opens the wallet picker from a page's own "Connect wallet" button, which gets the focus back if the user closes it. */
+export const openWalletPicker = (from: HTMLElement) => window.dispatchEvent(new CustomEvent(OPEN_PICKER, { detail: from }));
+
 export function WalletButton() {
   const { address, isConnected, chainId, connector } = useAccount();
   const connectors = useConnectors();
@@ -61,6 +65,7 @@ export function WalletButton() {
   const [switching, setSwitching] = useState(false);
   const dlg = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState('');
@@ -89,6 +94,15 @@ export function WalletButton() {
   }, [menu]);
 
   useEffect(() => {
+    const onOpen = (e: Event) => {
+      opener.current = (e as CustomEvent<HTMLElement>).detail;
+      setOpen(true);
+    };
+    window.addEventListener(OPEN_PICKER, onOpen);
+    return () => window.removeEventListener(OPEN_PICKER, onOpen);
+  }, []);
+
+  useEffect(() => {
     const d = dlg.current;
     if (!d) return;
     if (open && !d.open) d.showModal();
@@ -102,8 +116,11 @@ export function WalletButton() {
     if (refocus.current === 'connected' && !isConnected) return;
     if (refocus.current === 'disconnected' && isConnected) return;
     if (refocus.current === 'trigger' && menu) return;
+    // Closed without a connection: back to the page button that opened the picker, if there was one.
+    const back = refocus.current === 'trigger' && opener.current?.isConnected ? opener.current : trigger.current;
     refocus.current = null;
-    trigger.current?.focus();
+    opener.current = null;
+    back?.focus();
   });
 
   if (!LIVE_NETWORK) return null;
