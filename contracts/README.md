@@ -239,8 +239,8 @@ Notes:
 - Issuer restrictions on the fork (December 28, 2026): when the issuer blocks the Backup address or pauses the Stock
   Tokens, Spill still sends ETH, WETH, and USDG, and the Stock Tokens stay in the vault. A second Spill sends them once
   the restriction ends. `execute` of a Stock Token from a blocked vault reverts and works after the block ends.
-- `CreateSafe.s.sol` simulated against 4663 without a broadcast: about 407,000 gas, 0.000016 ETH. `Deploy.s.sol` needs an
-  existing Safe, so before step 3.6.5 it is only tested on the fork.
+- Mainnet deployment (December 29, 2026): Safe 306,134 gas, factory and implementation 4,398,557 gas, at 0.0201 gwei.
+  `VerifyDeployment.s.sol` passed on chain 4663. Addresses and transactions are in `deployments/README.md`.
 
 ## Known lint notes
 
