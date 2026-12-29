@@ -262,6 +262,11 @@ Every transaction succeeded at about 0.02 gwei. Gas is `gasUsed` of the receipt,
 Two more deposits of 0.0001 ETH each brought the total to 0.0007 ETH. Afterwards the vault holds 0 ETH, the Backup
 address received 0.0005 ETH, the destination of request #2 received 0.0002 ETH, and 4 of 1,024 keys are used.
 
+### Mainnet go-live (December 29, 2026)
+
+The Safe turned the beta gate off: `setBetaGate(false)`, transaction `0x45be8edf7b3bf1199b23acedfd4c987776cf4ae91978d3081cf668aa194c3dbf`, block 149,320,493,
+72,283 gas. The cap from the deployment stays: 0.5 ETH per vault until 2027-06-27 00:00 UTC.
+
 ## Known lint notes
 
 `forge build` reports `block-timestamp` (intended: the vault is a time lock), `reentrancy-events` on functions whose only "external call" is internal library code (false positive), and `uninitialized-local` for variables assigned in assembly. Slither 0.11.6 (`src/` only, December 25, 2026) reports no high finding: its three medium notes are strict comparisons with 0 and `false` on internal state, and the low ones are the same timestamp and event-order notes. Nothing is suppressed.
