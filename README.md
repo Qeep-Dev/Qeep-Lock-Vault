@@ -4,7 +4,7 @@
 
 [Website](https://qeeplock.app) · [How it works](https://qeeplock.app/how-it-works) · [Demo vault](https://qeeplock.app/demo/overview) · [X](https://x.com/QeepLock)
 
-> QEEP is in beta. Vault creation is limited to allowlisted wallets for now. Start with a small amount.
+> QEEP is in beta. Anyone can create a vault. Each new vault holds at most 0.5 ETH until June 27, 2027. Start with a small amount.
 
 ## What it does
 
