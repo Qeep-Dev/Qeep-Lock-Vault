@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 /* Content-Security-Policy (AC-44, src/config/csp.ts). */
 const scriptSrc = (csp: string) => csp.split('; ').find((d) => d.startsWith('script-src ')) ?? '';
 
-for (const path of ['/', '/how-it-works', '/demo/overview', '/app', '/app/states', '/offline']) {
+for (const path of ['/', '/how-it-works', '/demo/overview', '/app', '/app/states', '/offline', '/no-such-page', '/app/no-such-page']) {
   test(`${path} sends the policy and runs without a violation`, async ({ page }) => {
     const violations: string[] = [];
     page.on('console', (m) => {

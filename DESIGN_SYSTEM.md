@@ -216,6 +216,7 @@ All columns are built (`apps/web/src/config/envCopy.ts`).
 | Durations | Demo seconds with the text "simulated in N seconds" | Real durations | Real durations |
 | Landing roadmap | "Now: Design prototype" | "Now" on the testnet step | "Now" on the beta step |
 | "QEEP is not" | "Released. This is a design prototype…" | "Finished. This version runs on a testnet…" | "Finished. This is a beta. New vaults have an ETH limit while it runs…" **(new)** |
+| Architecture section | "How the MVP is built. The planned design…" | "How QEEP is built. The design…" **(new)** | Same as Testnet **(new)** |
 | Footer base | "QEEP design prototype, 2026. Fictional data, no wallet connection, no real transactions." | Testnet copy **(new)** | Beta copy **(new)** |
 | Launch App | `/demo/overview` | `/app` | `/app` |
 | Indexing | Global `noindex` when hosted separately | Global `noindex` | Landing indexed |

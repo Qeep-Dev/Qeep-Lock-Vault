@@ -23,6 +23,15 @@ test('demo vault on mobile: sticky top bar and 4-tab bar replace the sidebar', a
   await expect(page.locator('.democtl')).toBeVisible();
 });
 
+test('an unknown address shows the QEEP 404 page and fits the screen', async ({ page }) => {
+  const res = await page.goto('/no-such-page');
+  expect(res!.status()).toBe(404);
+  await expect(page).toHaveTitle('Page not found · QEEP');
+  await expect(page.getByRole('heading', { name: 'This page does not exist' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Back to website', exact: true })).toHaveAttribute('href', '/');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
 test('/app on mobile shows status and the demo path', async ({ page }) => {
   await page.goto('/app');
   await expect(page.locator('[data-testid="live-status"]')).toBeVisible();

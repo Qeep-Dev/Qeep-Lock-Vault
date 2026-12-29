@@ -15,6 +15,8 @@ test('landing is indexable with a canonical URL and absolute share image', async
 
 test('how-it-works is indexable with its own canonical', async ({ page }) => {
   await page.goto('/how-it-works');
+  // A page's own openGraph must keep the share image of the layout.
+  await expect(page.locator('meta[property="og:image"]').first()).toHaveAttribute('content', ORIGIN + '/opengraph-image');
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', ORIGIN + '/how-it-works');
   await expect(page.locator('h1')).toHaveCount(1);
 });

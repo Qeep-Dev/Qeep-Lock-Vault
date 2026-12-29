@@ -7,7 +7,7 @@
  *   a retry re-processes the same range.
  * - Events are keyed by (chain_id, tx_hash, log_index). Replays and duplicate logs do not create rows or
  *   re-apply derived changes.
- * - Before each batch the first block's parent hash is compared with the stored hash. On a mismatch the
+ * - Each batch compares the stored checkpoint hash with the chain (parent link or header). On a mismatch the
  *   indexer walks back to the common ancestor, marks later events removed, rebuilds derived rows for the
  *   affected vaults from canonical events, and rewinds the checkpoint, in one transaction.
  * - Confirmation (DR-27): `safe` mode indexes up to the `safe` tag (fallback: head - fallbackDepth); `head` mode
@@ -41,10 +41,11 @@ export interface IndexerConfig {
   /** Stored block hashes for reorg detection (default 256). Use more blocks in `head` mode. */
   reorgWindow?: number;
   /**
-   * Sparse catch-up range for blocks at or below the `safe` tag (0 or unset = off). Such blocks are posted
-   * to L1 and cannot reorg, so the indexer reads logs for up to this many blocks per step and fetches
-   * headers only for blocks that carry an event plus the last block of the range. Every fetched header is
-   * checked against its logs, and the checkpoint block is re-checked before the step.
+   * Sparse reads (0 or unset = off): logs for a whole range, and headers only for blocks that carry an event
+   * plus the last block of the range. Every fetched header is checked against its logs, and the checkpoint block
+   * is re-checked at the end of the step. Blocks at or below the `safe` tag are posted to L1 and cannot reorg, so
+   * a step covers up to this many of them; above `safe` a step covers up to `batchSize` blocks, which keeps enough
+   * stored hashes to find the common ancestor after a reorg.
    */
   catchUpBatch?: number;
   /** Test hook: called inside the batch transaction after events are written, before the checkpoint. */
@@ -54,7 +55,7 @@ export interface IndexerConfig {
 
 export type RunResult =
   | { kind: 'idle'; indexedTo: number | null; head: number; safe: number }
-  | { kind: 'batch'; from: number; to: number; inserted: number; duplicates: number }
+  | { kind: 'batch'; from: number; to: number; inserted: number; duplicates: number; caughtUp: boolean }
   | { kind: 'reorg'; ancestor: number; removedEvents: number; rebuiltVaults: number };
 
 export class InconsistentSourceError extends Error {}
@@ -128,22 +129,25 @@ export class Indexer {
       return { kind: 'idle', indexedTo: cp?.block ?? null, head, safe };
     }
 
-    const sparse = this.catchUpBatch > this.batchSize && from + this.batchSize - 1 <= safe;
-    const to = sparse ? Math.min(safe, from + this.catchUpBatch - 1) : Math.min(target, from + this.batchSize - 1);
+    // Sparse steps cost a handful of calls whatever the block time, so one failed call cannot hold back a long batch.
+    const sparse = this.catchUpBatch > 0;
+    const catchUp = sparse && from <= safe;
+    const to = catchUp ? Math.min(safe, target, from + this.catchUpBatch - 1) : Math.min(target, from + this.batchSize - 1);
     let headers: BlockHeader[];
     let decoded: DecodedEvent[];
     try {
       if (sparse) {
-        if (cp) {
-          const [b] = await this.src.blocks(cp.block, cp.block);
-          if (!b || b.hash !== cp.hash) return this.handleReorg(cp.block, head, safe);
-        }
         decoded = await this.fetchEvents(from, to, null);
         headers = await this.sparseHeaders([...new Set([...decoded.map((e) => e.log.blockNumber), to])].sort((a, b) => a - b));
         const hashes = new Map(headers.map((b) => [b.number, b.hash]));
         for (const e of decoded)
           if (hashes.get(e.log.blockNumber) !== e.log.blockHash)
             throw new InconsistentSourceError(`Log in block ${e.log.blockNumber} has a non-canonical block hash`);
+        // Last, so that a reorg below the checkpoint during the reads above is caught here and not skipped.
+        if (cp) {
+          const [b] = await this.src.blocks(cp.block, cp.block);
+          if (!b || b.hash !== cp.hash) return this.handleReorg(cp.block, head, safe);
+        }
       } else {
         headers = await this.src.blocks(from, to);
         this.checkLinkage(headers, from, to);
@@ -152,8 +156,8 @@ export class Indexer {
       }
     } catch (err) {
       if (err instanceof RangeTooLargeError) {
-        if (sparse) {
-          this.catchUpBatch = Math.floor(this.catchUpBatch / 2);
+        if (catchUp) {
+          this.catchUpBatch = Math.max(1, Math.floor(this.catchUpBatch / 2));
           this.log(`range too large, catch-up range now ${this.catchUpBatch}`);
         } else if (this.batchSize > 1) {
           this.batchSize = Math.max(1, Math.floor(this.batchSize / 2));
@@ -228,8 +232,8 @@ export class Indexer {
             set: { blockNumber: last.number, blockHash: lc(last.hash), updatedAt: new Date() },
           });
       await this.writeStatus(tx, head, safe, last);
-      this.log(`indexed ${from}..${to}${sparse ? ' (catch-up)' : ''}: ${inserted} new, ${duplicates} duplicate`);
-      return { kind: 'batch', from, to, inserted, duplicates } as const;
+      this.log(`indexed ${from}..${to}${catchUp ? ' (catch-up)' : ''}: ${inserted} new, ${duplicates} duplicate`);
+      return { kind: 'batch', from, to, inserted, duplicates, caughtUp: to === target } as const;
     });
   }
 

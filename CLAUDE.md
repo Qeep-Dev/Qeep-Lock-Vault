@@ -118,7 +118,7 @@ Engineering phases are numbered P0–P4. Brief milestones are numbered M1–M3. 
 | 3.6.4 | Rehearsal on a fork of the real mainnet state | Done locally (December 29, 2026; evidence in section 11). No public broadcast |
 | 3.6.5 | Mainnet deployment (the user runs every broadcast) | **Done** (December 29, 2026): factory `0x601285c2CFd0cc12F64ae0A83B0C3225b65c5856`, implementation `0x7ac4CE627A113ea542f2B847378D29adF3C61bcd`, owner Safe `0x1341BDE76d0C0A03Fb66619e2b2f68Db4d87da4a`; `deployments/4663.json`, evidence in section 11 |
 | 3.6.6 | Verification, integration, smoke test | **Done** (December 29, 2026): sources verified, `https://qeeplock.app` and the workers run on 4663, the smoke test passed with real ETH; evidence in section 11 |
-| 3.6.7 | Security review and go-live | Not started |
+| 3.6.7 | Security review and go-live | In progress (December 29, 2026): product QA of the live site done; it also found the hosted indexer 8 to 14 minutes behind the head, fixed with sparse reads near the head (ARCHITECTURE.md section 8); review next |
 
 - **Entry:** P1 and P2 complete for integration. For the contract workstream: Foundry installed and the pre-contract decisions frozen (DR-12, DR-13, DR-14, DR-15, DR-16, DR-19, DR-20 mechanism shape, DR-21, DR-22). Testnet deployment additionally needs DR-40, DR-42, and DR-51. Hosting and notifications need DR-43 and DR-44. DR-17 and DR-18 decided before local Q-Key storage ships.
 - **Parallel contract workstream:** if schedule and staffing justify it, contract and SDK work may start before P1 and P2 finish, on its own branch (for example `phase-3-contracts`). Its deliverables and evidence stay under P3.

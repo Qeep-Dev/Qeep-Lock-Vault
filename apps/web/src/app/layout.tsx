@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import localFont from 'next/font/local';
 import { Sprite } from '@/components/qeep/Sprite';
 import { ServiceWorker } from '@/components/site/ServiceWorker';
-import { INDEXABLE, METADATA_BASE, SITE_DESCRIPTION, SITE_TITLE } from '@/config/env';
+import { INDEXABLE, METADATA_BASE, OPEN_GRAPH, SITE_DESCRIPTION, SITE_TITLE } from '@/config/env';
 import { BOOT_SCRIPT } from '@/config/inlineScripts';
 import '@/styles/qeep.css';
 import '@/styles/routes.css';
@@ -29,7 +29,8 @@ export const metadata: Metadata = {
   // Global noindex unless this is a production deployment with a confirmed domain (AC-33).
   robots: INDEXABLE ? { index: true, follow: true } : { index: false, follow: false },
   appleWebApp: { capable: true, title: 'QEEP', statusBarStyle: 'default' },
-  icons: { apple: '/apple-touch-icon.png' },
+  icons: { icon: { url: '/icon.svg', type: 'image/svg+xml' }, apple: '/apple-touch-icon.png' },
+  openGraph: OPEN_GRAPH,
   other: { 'mobile-web-app-capable': 'yes' },
   formatDetection: { telephone: false, address: false, email: false },
 };

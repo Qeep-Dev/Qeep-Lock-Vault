@@ -331,6 +331,14 @@ html[data-splash="leaving"] .launch__in{opacity:0;transform:scale(1.12)}
 .sel__check{flex:none;width:20px;height:20px;color:var(--navy);stroke-width:2.4}
 .sel+.btn,.sel+div{margin-top:8px}
 .field+.btn{margin-top:14px}
+.input[type="file"]{padding:6px 14px 6px 6px;font-size:.9375rem;color:var(--ink-2)}
+.input::file-selector-button{min-height:34px;margin-right:12px;padding:0 14px;border:0;border-radius:8px;background:var(--navy);color:var(--ivory);font:600 .875rem var(--sans);cursor:pointer}
+html{scrollbar-color:#B4AD9B transparent}
+
+/* 404 page (app/not-found.tsx) */
+.nf{padding-block:clamp(12px,4vw,48px)}
+.nf__code{display:flex;align-items:center;gap:.04em;margin:0 0 28px;font:800 clamp(7rem,24vw,13rem)/.8 var(--display);letter-spacing:-.05em;color:var(--navy)}
+.nf__code svg{height:1.06em;width:auto;margin-top:-.2em}
 @keyframes sel-in{from{opacity:0;transform:translateY(-4px)}}
 @media (prefers-reduced-motion:reduce){.sel__list{animation:none}.sel__chev{transition:none}}
 

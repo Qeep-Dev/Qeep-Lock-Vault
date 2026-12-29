@@ -18,12 +18,13 @@ export async function rpc<T>(method: string, params: unknown[] = []): Promise<T>
 }
 
 const cspViolations: string[] = [];
-/** Every page of the live app runs under the Content-Security-Policy without a single violation (AC-44). */
+/** Every page runs under the Content-Security-Policy without a single violation (AC-44), and without an uncaught error. */
 export function noCspViolations() {
   expect(cspViolations.splice(0)).toEqual([]);
 }
 
 export async function injectWallet(page: Page, account: string) {
+  page.on('pageerror', (e) => cspViolations.push(e.message));
   page.on('console', (m) => {
     if (/Content Security Policy/i.test(m.text())) cspViolations.push(m.text());
   });
