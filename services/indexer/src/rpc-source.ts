@@ -25,6 +25,8 @@ export interface RpcSourceOptions {
 /** HTTP 429 and other rate-limit responses are retried by the loop's backoff, never treated as a range error. */
 const isRateLimit = (e: unknown) => (e as { status?: number })?.status === 429 || /429|too many requests|rate limit/i.test(String((e as Error)?.message));
 
+const isTimeout = (e: unknown) => (e as Error)?.name === 'TimeoutError' || (e as { cause?: Error })?.cause?.name === 'TimeoutError';
+
 const RANGE_ERROR = /range|too many (logs|results|blocks)|limit|exceed|more than|10000/i;
 
 export class RpcChainSource implements ChainSource {
@@ -95,7 +97,8 @@ export class RpcChainSource implements ChainSource {
         params: [{ fromBlock: numberToHex(q.fromBlock), toBlock: numberToHex(q.toBlock), address: q.address, topics: q.topics as never }],
       })) as typeof raw;
     } catch (e) {
-      if (!isRateLimit(e) && RANGE_ERROR.test(String((e as Error).message))) throw new RangeTooLargeError(String((e as Error).message));
+      // A query that times out is also too large: a flood of logs must shrink the range, not repeat it forever.
+      if (!isRateLimit(e) && (isTimeout(e) || RANGE_ERROR.test(String((e as Error).message)))) throw new RangeTooLargeError(String((e as Error).message));
       throw e;
     }
     return raw

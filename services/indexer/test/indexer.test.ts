@@ -21,7 +21,7 @@ import {
   ev,
   newChain,
 } from '../fixtures/scenarios';
-import { DeepReorgError, Indexer, InconsistentSourceError, rebuildChain, RangeTooLargeError, backoffMs, runLoop } from '../src/index';
+import { DeepReorgError, Indexer, InconsistentSourceError, rebuildChain, MAX_TRANSFERS_PER_DAY, RangeTooLargeError, backoffMs, runLoop } from '../src/index';
 
 const handles: DbHandle[] = [];
 async function db() {
@@ -245,6 +245,42 @@ describe('interrupted writes and restarts', () => {
     }
     expect(errors).toBe(3); // 16 -> 8 -> 4 -> 2
     expect((await counts(h)).requests).toBe(5);
+  });
+
+  it('a flood of token transfers cannot hold back vault events or fill the database', async () => {
+    const h = await db();
+    const chain = newChain();
+    chain.mine([ev.vaultCreated(VAULT_A, ROOT_1)]);
+    chain.mine([...Array.from({ length: MAX_TRANSFERS_PER_DAY + 50 }, () => ev.tokenIn(VAULT_A, 1n)), ev.request(VAULT_A, 1n, ETH, DEST_1, ONE_ETH, 9_999_999_999n)]);
+    const ix = new Indexer(h, chain, { ...INDEXER_CONFIG, catchUpBatch: 1000 });
+    await ix.runUntilIdle();
+    const all = (await snapshot(h)).events;
+    expect(all.filter((e) => e.name === 'Transfer')).toHaveLength(MAX_TRANSFERS_PER_DAY);
+    expect((await snapshot(h)).requests).toHaveLength(1);
+
+    // The provider refuses the transfer query because the result is too large.
+    chain.mine([ev.tokenIn(VAULT_A, 1n), ev.request(VAULT_A, 2n, ETH, DEST_1, ONE_ETH, 9_999_999_999n)]);
+    const logs = chain.logs.bind(chain);
+    chain.logs = async (q) => {
+      if (!q.address) throw new RangeTooLargeError('query returned more than 10000 results');
+      return logs(q);
+    };
+    await ix.runUntilIdle();
+    expect((await snapshot(h)).requests).toHaveLength(2);
+  });
+
+  it('returns to full batches after a burst of logs is over', async () => {
+    const h = await db();
+    const chain = newChain();
+    chain.mineEmpty(120);
+    const ix = new Indexer(h, chain, { ...INDEXER_CONFIG, batchSize: 4 });
+    chain.maxLogRange = 1;
+    await expect(ix.runOnce()).rejects.toBeInstanceOf(RangeTooLargeError);
+    await expect(ix.runOnce()).rejects.toBeInstanceOf(RangeTooLargeError);
+    chain.maxLogRange = Infinity;
+    const sizes = (await ix.runUntilIdle()).flatMap((s) => (s.kind === 'batch' ? [s.to - s.from + 1] : []));
+    expect(sizes[0]).toBe(1);
+    expect(Math.max(...sizes)).toBe(4);
   });
 
   it('rejects a source whose logs do not belong to the fetched blocks', async () => {
